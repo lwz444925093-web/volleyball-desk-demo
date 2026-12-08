@@ -296,6 +296,16 @@ dialog.team-editor-dialog {padding:10px 12px;width:min(720px,calc(100% - 32px))}
 .team-editor-dialog .error {margin:0 0 5px}
 .team-editor-dialog .error:empty {display:none}
 .team-editor {min-width:0}
+.team-editor-head,.team-editor-settings,.team-library-tools {display:flex;align-items:center;gap:5px}
+.team-editor-head label {flex:1}
+.team-editor-head button {flex:none}
+.team-editor-settings {justify-content:space-between}
+.team-editor-settings>button {min-height:27px;padding:2px 7px;font-size:12px}
+.team-library-tools {flex-wrap:wrap;margin-bottom:8px}
+.team-library-tools button,.team-library-row button {min-height:34px;padding:3px 8px}
+.team-library-list {display:grid;gap:4px}
+.team-library-row {display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:4px;padding:4px 0;border-top:1px solid var(--line)}
+.team-library-row small {margin-inline-start:7px;color:var(--sub)}
 .team-editor label {grid-template-columns:auto minmax(0,1fr);align-items:center;gap:4px}
 .team-editor.home label input {color:var(--blue)}
 .team-editor.away label input {color:var(--red)}
@@ -521,7 +531,7 @@ const webTraining = document.body.classList.contains("web-training");
 const passingView = webTraining&&new URLSearchParams(location.search).get("view")==="passing";
 let store, page = "live", activeSet = -1, selected = "", noticeTimer, storageWarning = "", readOnly = false;
 let focusTarget = "", statsSide = "home", drag = null, suppressClick = false, showOtherActions = false;
-let trainingGroup = "win", trainingPage = 0;
+let trainingGroup = "win", trainingPage = 0, libraryFromPicker = false;
 const benchPages = {home:0,away:0};
 let traceDraft = null, recentPlayerTap = null, passDraft = [], cancelledPass = null, passResult = null;
 
@@ -563,11 +573,23 @@ function boot(saved,error) {
     demo.awayPlayers = copy(sampleAway);
     for (const set of demo.sets) set.awayLineup = sixSlots(sampleAway.map(p=>p.id));
   }
+  if (webTraining&&!Array.isArray(store.teams)) {
+    const historical = store.matches.filter(m=>m.id!=="demo");
+    const sources = (historical.length?historical:store.matches).slice().sort((a,b)=>b.updated-a.updated);
+    store.teams = [];
+    for (const m of sources) {
+      for (const side of SIDES) {
+        if (rosterOf(m,side).length&&!store.teams.some(team=>team.name===m[side])) {
+          store.teams.push({id:"team-"+m.id+"-"+side,name:m[side],players:copy(rosterOf(m,side))});
+        }
+      }
+    }
+  }
   render();
 }
 
-function save() {
-  match().updated = Date.now();
+function save(updateMatch=true) {
+  if (updateMatch) match().updated = Date.now();
   if (readOnly) return;
   if (native) {
     native.postMessage({type:"save",text:JSON.stringify(store)});
@@ -1497,7 +1519,10 @@ function form(title,fields,submitLabel,onSubmit,cls="") {
     if (message) {
       $("form-error").textContent = message;
       if (!submitLabel) $("form-error").scrollIntoView({block:"nearest"});
-    } else $("dialog").close();
+    } else {
+      $("dialog").close();
+      if (e.submitter?.dataset.next==="team-library") openTeamLibrary();
+    }
   };
 }
 
@@ -1516,17 +1541,49 @@ function managementRow(p) {
     '<button type="button" data-remove-member aria-label="移除'+esc(p.name||"球员")+'">移除</button></div>';
 }
 
+function teamEditorColumn(key,name,players,accessibleName) {
+  return '<div class="team-editor '+key+'"><div class="team-editor-head">'+
+    input("队名",key,name,"text",'aria-label="'+accessibleName+'" maxlength="30" required')+
+    '<button type="button" data-add-member="'+key+'">添加队员</button></div>'+
+    '<div class="team-editor-list" data-edit-side="'+key+'">'+players.map(managementRow).join("")+'</div></div>';
+}
+
+function bindRosterEditor() {
+  const editor = $("active-form");
+  editor.addEventListener("click",e=>{
+    const add = e.target.closest("[data-add-member]");
+    if (add) {
+      const members = editor.querySelector('[data-edit-side="'+add.dataset.addMember+'"]');
+      if (members.children.length<30) {
+        members.insertAdjacentHTML("afterbegin",managementRow({id:uid(),number:"",name:""}));
+        members.firstElementChild.querySelector("input").focus();
+      }
+    }
+    e.target.closest("[data-remove-member]")?.closest("[data-member]").remove();
+  });
+}
+
+function readEditedRoster(data,key) {
+  const rows = [...$("active-form").querySelector('[data-edit-side="'+key+'"]').children];
+  return rows.map(({dataset:{member:id}})=>({
+    id,number:String(data.get("number-"+id)).trim(),name:String(data.get("name-"+id)).trim()
+  }));
+}
+
+function validRosterPlayers(players) {
+  return players.every(({number,name})=>/^\d{1,3}$/.test(number)&&name);
+}
+
 function manageTeams() {
   if (!canEdit()) return;
   const m = match(), current = project(set());
   if (m.mode==="standard"&&current.ready) return;
-  const transfer = m.mode==="training"?'<label class="toggle-field full"><input type="checkbox" name="cross-team" autofocus '+
+  const transfer = m.mode==="training"?'<label class="toggle-field"><input type="checkbox" name="cross-team" autofocus '+
     (canTransfer(m)?"checked":"")+'>跨队拖放</label>':"";
-  const columns = SIDES.map(side=>'<div class="team-editor '+side+'">'+
-    input("队名",side,m[side],"text",'aria-label="'+(side==="home"?"蓝队":"红队")+'队名" maxlength="30" required')+
-    '<div class="team-editor-list" data-edit-side="'+side+'">'+current.rosters[side].map(managementRow).join("")+'</div>'+
-    '<button type="button" data-add-member="'+side+'">添加队员</button></div>');
-  const fields = transfer+columns.join('<button type="submit" class="team-editor-gap" aria-label="保存并返回"></button>');
+  const settings = '<div class="team-editor-settings full">'+transfer+
+    '<button type="submit" data-next="team-library">球队库</button></div>';
+  const columns = SIDES.map(side=>teamEditorColumn(side,m[side],current.rosters[side],(side==="home"?"蓝队":"红队")+"队名"));
+  const fields = settings+columns.join('<button type="submit" class="team-editor-gap" aria-label="保存并返回"></button>');
   form("队伍管理",fields,null,data=>{
     const names = Object.fromEntries(SIDES.map(side=>[side,String(data.get(side)).trim()]));
     if (!names.home||!names.away) return "请填写两个队名。";
@@ -1534,15 +1591,11 @@ function manageTeams() {
     const edited = [];
     const rosters = {};
     for (const side of SIDES) {
-      const rows = [...$("active-form").querySelector('[data-edit-side="'+side+'"]').children];
-      if (rows.length>30) return names[side]+"最多 30 人。";
-      rosters[side] = rows.map(row=>row.dataset.member);
-      for (const id of rosters[side]) {
-        const number = String(data.get("number-"+id)).trim();
-        const name = String(data.get("name-"+id)).trim();
-        if (!/^\d{1,3}$/.test(number)||!name) return "请填写有效的球衣号码和姓名。";
-        edited.push({id,number,name});
-      }
+      const players = readEditedRoster(data,side);
+      if (players.length>30) return names[side]+"最多 30 人。";
+      if (!validRosterPlayers(players)) return "请填写有效的球衣号码和姓名。";
+      rosters[side] = players.map(player=>player.id);
+      edited.push(...players);
     }
     const changed = SIDES.some(side=>JSON.stringify(rosters[side])!==JSON.stringify(current.rosters[side].map(p=>p.id)));
     Object.assign(m,names);
@@ -1559,16 +1612,83 @@ function manageTeams() {
       render();
     }
   },"team-editor-dialog");
-  $("active-form").addEventListener("click",e=>{
-    const add = e.target.closest("[data-add-member]");
-    if (add) {
-      const members = $("active-form").querySelector('[data-edit-side="'+add.dataset.addMember+'"]');
-      if (members.children.length<30) {
-        members.insertAdjacentHTML("beforeend",managementRow({id:uid(),number:"",name:""}));
-        members.lastElementChild.querySelector("input").focus();
-      }
-    }
-    e.target.closest("[data-remove-member]")?.closest("[data-member]").remove();
+  bindRosterEditor();
+}
+
+function openTeamLibrary(fromPicker=false) {
+  libraryFromPicker = fromPicker;
+  const list = store.teams.map(team=>'<div class="team-library-row"><div><strong>'+esc(team.name)+'</strong>'+
+    '<small>'+team.players.length+' 人</small></div><button type="button" data-library-team="'+esc(team.id)+'">编辑</button>'+
+    '<button type="button" data-remove-team="'+esc(team.id)+'" aria-label="移出球队库 '+esc(team.name)+'">移出</button></div>').join("");
+  show("球队库",'<div class="team-library-tools">'+button("add-library-team","新建球队","primary",readOnly)+
+    button("import-current-team","存入本场名单","",readOnly)+button("library-back",fromPicker?"返回选队":"关闭")+'</div>'+
+    '<div class="team-library-list">'+(list||'<p class="empty">暂无球队</p>')+'</div>');
+}
+
+function editLibraryTeam(team,source) {
+  const returnToLibrary = libraryFromPicker;
+  const original = new Map((team?.players||source?.players||[]).map(player=>[player.id,player]));
+  const editor = teamEditorColumn("library",team?.name||source?.name||"",[...original.values()],"球队名称");
+  form(team?"编辑球队":"新建球队",'<div class="full">'+editor+'</div>',"保存",data=>{
+    const name = String(data.get("library")).trim();
+    const players = readEditedRoster(data,"library");
+    if (!name) return "请填写球队名称。";
+    if (store.teams.some(item=>item.id!==team?.id&&item.name===name)) return "球队库已有同名球队，请修改队名。";
+    if (!players.length||players.length>30) return "请填写 1 至 30 名队员。";
+    if (!validRosterPlayers(players)) return "请填写有效的球衣号码和姓名。";
+    if (new Set(players.map(player=>Number(player.number))).size!==players.length) return "球衣号码有重复。";
+    const roster = players.map(player=>({...player,role:original.get(player.id)?.role||""}));
+    if (team) Object.assign(team,{name,players:roster});
+    else store.teams.unshift({id:uid(),name,players:roster});
+    save(false);
+    updateSaveStatus();
+    queueMicrotask(()=>openTeamLibrary(returnToLibrary));
+  },"team-library-editor");
+  bindRosterEditor();
+}
+
+function copyCurrentTeam() {
+  const m = match(), p = project(set());
+  show("存入本场名单",'<div class="team-library-tools">'+SIDES.map(side=>
+    '<button type="button" data-copy-match-side="'+side+'" '+(!p.rosters[side].length?"disabled":"")+'>'+esc(m[side])+'</button>'
+  ).join("")+button("library-list","返回球队库")+'</div>');
+}
+
+function removeLibraryTeam(team) {
+  show("移出球队库",'<p>'+esc(team.name)+'</p><div class="dialog-actions">'+button("library-list","取消")+
+    '<button type="button" data-confirm-remove-team="'+esc(team.id)+'">确认移出</button></div>');
+}
+
+function startTrainingFromTeams() {
+  const choices = store.teams.map(team=>'<option value="'+esc(team.id)+'">'+esc(team.name)+" · "+team.players.length+' 人</option>').join("");
+  const fields = '<label>球队<select name="first-team" required><option value="">请选择球队</option>'+choices+'</select></label>'+
+    '<label>另一队<select name="second-team"><option value="">不选 · 队内对抗</option>'+choices+'</select></label>'+
+    '<div class="full">'+button("picker-team-library","球队库")+'</div>';
+  form("新建训练",fields,"开始训练",data=>{
+    const first = store.teams.find(team=>team.id===data.get("first-team"));
+    const second = store.teams.find(team=>team.id===data.get("second-team"));
+    if (!first?.players.length) return "请选择有队员的球队。";
+    const sameTeam = !second||second.id===first.id;
+    const names = sameTeam?[first.name+" A",first.name+" B"]:[first.name,second.name];
+    const rosters = sameTeam?
+      [first.players.filter((_,i)=>i%2===0),first.players.filter((_,i)=>i%2===1)]:[first.players,second.players];
+    const [players,awayPlayers] = rosters.map(roster=>roster.map(player=>({...player,id:uid()})));
+    const m = {id:uid(),title:names.join(" / "),date:today(),time:"",home:names[0],away:names[1],
+      mode:"training",target:25,crossTeam:true,players,awayPlayers,
+      sets:[makeSet("home",25,players.map(player=>player.id),awayPlayers.map(player=>player.id))]};
+    store.matches.push(m);
+    store.current = m.id;
+    page = "live";
+    activeSet = -1;
+    statsSide = "home";
+    passDraft = [];
+    cancelledPass = null;
+    passResult = null;
+    selected = "";
+    benchPages.home = 0;
+    benchPages.away = 0;
+    save();
+    render();
   });
 }
 
@@ -1577,6 +1697,7 @@ function trainingMenu() {
   const canNext = !readOnly&&s.closed&&index()===m.sets.length-1&&(m.mode!=="standard"||Math.max(wins.home,wins.away)<3);
   const controls = [
     button("new","新建训练","",readOnly),
+    button("open-team-library","球队库"),
     button("archive-menu","历史记录"),
     button("switch-view",passingView?"技术记录":"传球记录"),
     button("lineup","调整首发","",!canEdit()||(s.events.length>0&&!missingAwayLineup())),
@@ -2005,10 +2126,36 @@ document.addEventListener("click",e=>{
     eventAction(el.dataset.event,undefined,Number(el.dataset.zone||0));
     return;
   }
+  if (el.dataset.libraryTeam||el.dataset.removeTeam||el.dataset.confirmRemoveTeam) {
+    const id = el.dataset.libraryTeam||el.dataset.removeTeam||el.dataset.confirmRemoveTeam;
+    const team = store.teams.find(item=>item.id===id);
+    if (!team||readOnly) return;
+    if (el.dataset.libraryTeam) editLibraryTeam(team);
+    else if (el.dataset.removeTeam) removeLibraryTeam(team);
+    else {
+      store.teams = store.teams.filter(item=>item.id!==id);
+      save(false);
+      updateSaveStatus();
+      openTeamLibrary(libraryFromPicker);
+    }
+    return;
+  }
+  if (el.dataset.copyMatchSide) {
+    const side = el.dataset.copyMatchSide;
+    const players = project(set()).rosters[side];
+    if (players.length&&!readOnly) editLibraryTeam(null,{name:match()[side],players});
+    return;
+  }
   if (el.dataset.amend!==undefined) {amendPoint(Number(el.dataset.amend));return;}
   if (el.dataset.peer!==undefined) {assignCounterpart(Number(el.dataset.peer));return;}
   switch (el.dataset.act) {
-    case "new": setup(true); break;
+    case "new": if (webTraining) startTrainingFromTeams(); else setup(true); break;
+    case "open-team-library": openTeamLibrary(); break;
+    case "picker-team-library": openTeamLibrary(true); break;
+    case "library-list": openTeamLibrary(libraryFromPicker); break;
+    case "library-back": if (libraryFromPicker) startTrainingFromTeams(); else $("dialog").close(); break;
+    case "add-library-team": editLibraryTeam(); break;
+    case "import-current-team": copyCurrentTeam(); break;
     case "manage-teams": manageTeams(); break;
     case "training-menu": trainingMenu(); break;
     case "switch-view": {
