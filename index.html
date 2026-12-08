@@ -1,0 +1,1418 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>排球技术台 · 演示版</title>
+<meta name="robots" content="noindex, nofollow">
+<meta name="description" content="记录排球比赛比分、轮转、技术统计和击球轨迹。">
+<style>
+:root {
+  color-scheme:light;
+  --ink:#20262d; --sub:#535f6d; --back:#f4f6f8; --line:#d6dce2; --edge:#a4afbb;
+  --blue:#205985; --blueWash:#edf5fc; --red:#a12d31; --redWash:#fff2f0; --green:#146345;
+  font:14px/1.45 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;
+  color:var(--ink); background:var(--back);
+}
+* { box-sizing:border-box }
+body {margin:0; padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+button,input,select,textarea { font:inherit; color:inherit }
+button { border:1px solid var(--edge); border-radius:7px; background:white; padding:7px 13px; min-height:40px; cursor:pointer; font-weight:650 }
+button:not(:disabled):hover { border-color:var(--blue); background:#eef4f9 }
+button:disabled { opacity:.52; cursor:default }
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible { outline:3px solid #3186c7; outline-offset:2px }
+.primary,.primary:not(:disabled):hover { color:white; background:var(--blue); border-color:var(--blue) }
+.primary:not(:disabled):hover { background:#19486d }
+.top { min-height:69px; background:white; border-bottom:1px solid var(--line); padding:0 24px; display:flex; align-items:center; justify-content:space-between; gap:18px }
+.brand {display:flex; align-items:center; gap:11px; white-space:nowrap}
+.brand strong {display:block; font-size:17px; letter-spacing:.04em}
+.ball {display:inline-block; width:35px; height:35px; border:2px solid var(--blue); border-radius:50%; transform:rotate(-23deg); position:relative; background:var(--blueWash)}
+.ball::before,.ball::after {content:""; position:absolute; border:1.5px solid var(--blue); border-radius:50%}
+.ball::before {inset:2px 8px; transform:rotate(28deg)}
+.ball::after {inset:9px 2px; transform:rotate(-13deg)}
+nav,.top-actions,.row,.dialog-actions,.mini-actions { display:flex; align-items:center; gap:8px; flex-wrap:wrap }
+nav button { border-color:transparent; color:var(--sub) }
+nav button.current { color:var(--blue); background:var(--blueWash); border-color:#c7daec }
+main { max-width:1560px; margin:auto; padding:19px 24px 24px }
+.matchbar { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:12px; flex-wrap:wrap }
+h1,h2,h3,p {margin:0}
+h1 {font-size:23px; letter-spacing:.02em}
+h2 {font-size:17px}
+h3 {font-size:14px}
+small,.muted {color:var(--sub)}
+.scoreboard {display:grid; grid-template-columns:minmax(0,1fr) minmax(130px,.49fr) minmax(0,1fr); border:1px solid var(--line); border-radius:11px; background:white; overflow:hidden}
+.side-score {display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:16px; padding:15px 22px; color:var(--blue); background:var(--blueWash); border-top:3px solid var(--blue)}
+.side-score.away {direction:rtl;color:var(--red);background:var(--redWash);border-top-color:var(--red)}
+.side-score>* {direction:ltr}
+.away .team-info {text-align:right}
+.score-value {display:flex;align-items:center;gap:9px}
+.away .score-value {flex-direction:row-reverse}
+.score-value button {min-width:40px;padding:3px 6px;font-variant-numeric:tabular-nums}
+.team-name {font-size:21px; overflow-wrap:anywhere; display:block}
+.team-info small {display:block; margin-top:4px}
+.serve {display:inline-block; border:1px solid currentColor; border-radius:4px; font-size:11px; font-weight:750; padding:1px 6px; vertical-align:2px; margin-inline:6px 0}
+.points {font:750 clamp(48px,6vw,78px)/1 -apple-system,sans-serif; letter-spacing:-.055em; font-variant-numeric:tabular-nums}
+.score-center {display:grid; place-content:center; text-align:center; gap:2px; padding:10px}
+.score-center b {font-size:22px; font-variant-numeric:tabular-nums}
+.score-center small {font-size:12px}
+.score-tools {display:flex; align-items:center; justify-content:space-between; gap:8px; margin:10px 0 14px; flex-wrap:wrap}
+.score-tools button {min-height:34px; font-size:12px}
+.set-tabs {display:flex; gap:6px; flex-wrap:wrap}
+.set-tabs button {border-color:var(--line); color:var(--sub); white-space:nowrap}
+.set-tabs .current {border-color:#8fb3d2; background:var(--blueWash); color:var(--blue)}
+.record-grid {display:grid; grid-template-columns:minmax(0,1fr) minmax(0,2.35fr) minmax(0,1fr); gap:8px;align-items:start}
+.record-grid .panel-head {padding:7px 9px}
+.record-grid .panel-body {padding:7px}
+.team-home {--team:var(--blue);--team-wash:var(--blueWash);--team-edge:#a9bfd1}
+.team-away {--team:var(--red);--team-wash:var(--redWash);--team-edge:#d6a9a6}
+.team-panel .panel-head {border-top:3px solid var(--team)}
+#record-actions .panel-head {border-top:3px solid #78838f}
+.team-panel .panel-head h2 {color:var(--team); overflow-wrap:anywhere}
+#primary-actions,#other-actions:not([hidden]) {display:grid;gap:5px}
+#other-actions {margin-top:7px;padding-top:7px;border-top:1px solid var(--line)}
+.action-toolbar {display:flex;align-items:center;justify-content:flex-end;gap:5px}
+#court-player {justify-self:start;color:var(--sub);font-weight:650;font-size:14px;overflow-wrap:anywhere}
+.court-stage {grid-column:1/-1;display:grid;justify-items:center}
+#court-map {position:relative;overflow:hidden;width:min(100%,calc((100dvh - 96px - env(safe-area-inset-bottom)) * 1.75));aspect-ratio:21/12;background:#e5ecee;border-radius:7px;touch-action:manipulation;user-select:none}
+#court-map[data-write=true] {cursor:crosshair}
+.map-field,.map-attack,.map-net,.court-trace,.court-marker {position:absolute;pointer-events:none}
+.map-field {inset:12.5% 7.142857%;border:2px solid #56717b;background:#f6f2e7}
+.map-attack {top:12.5%;bottom:12.5%;border-left:1px dashed #647b83;transform:translateX(-50%)}
+.map-attack.near {left:35.714286%}
+.map-attack.far {left:64.285714%}
+.map-net {left:50%;top:8%;bottom:8%;border-left:2px solid #425e68;transform:translateX(-50%)}
+.court-marker {width:21px;height:21px;display:grid;place-items:center;border:2px solid #fff;border-radius:50%;background:#254e63;color:#fff;font-size:10px;font-weight:750;transform:translate(-50%,-50%);z-index:2;box-shadow:0 0 0 1px #254e63}
+.land-marker {background:#265e44;box-shadow:0 0 0 1px #265e44}
+.out-marker {background:#9b3635;box-shadow:0 0 0 1px #9b3635}
+.court-trace {height:2px;background:#254e63;transform-origin:left center;z-index:1}
+.action-row {display:grid;grid-template-columns:clamp(48px,11%,75px) minmax(0,1fr);align-items:center;gap:6px;padding:4px;background:#f5f6f8;border-radius:7px}
+.action-row span {font-weight:700;padding-left:3px;overflow-wrap:anywhere}
+.action-options,.other-buttons {display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:5px}
+.action-options [data-zone] {font-size:16px;font-variant-numeric:tabular-nums}
+.quick-home {color:var(--blue);background:var(--blueWash)}
+.quick-away {color:var(--red);background:var(--redWash)}
+.team-tab.home[aria-pressed=true] {background:var(--blueWash);border-color:var(--blue);color:var(--blue)}
+.team-tab.away[aria-pressed=true] {background:var(--redWash);border-color:var(--red);color:var(--red)}
+.add-roster {margin-top:7px}
+.panel {background:white; border:1px solid var(--line); border-radius:10px; min-width:0; overflow:hidden}
+.panel-head {display:flex; justify-content:space-between; padding:12px 14px; align-items:center; gap:7px; border-bottom:1px solid var(--line)}
+.panel-head button {min-height:32px; font-size:12px}
+.panel-body {padding:12px}
+.hint {font-size:12px; color:var(--sub)}
+.log {max-height:495px; overflow:auto; padding:0 12px 8px}
+.log-item {display:grid; grid-template-columns:46px minmax(0,1fr); gap:9px; align-items:start; padding:10px 0; border-bottom:1px solid #e9edf1}
+.log-item:last-child {border-bottom:0}
+.log-item b {font-variant-numeric:tabular-nums; white-space:nowrap}
+.log-item small {display:block; overflow-wrap:anywhere}
+.log-item.win b {color:var(--blue)}
+.log-item.loss b {color:var(--red)}
+.empty {padding:18px 0; color:var(--sub)}
+.court {background:var(--team-wash); border:1px solid var(--team-edge); border-radius:7px; overflow:hidden; margin:4px 0 6px}
+.zone-row {display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:4px;padding:4px}
+.zone-row:first-child {border-top:3px solid var(--team); border-bottom:1px dashed var(--team-edge)}
+.player {min-width:0; min-height:40px; width:100%; display:grid; grid-template-columns:auto minmax(0,1fr); grid-template-rows:1fr; align-items:center; text-align:left; padding:5px 6px; gap:0 5px; overflow:hidden}
+.player b {color:var(--team,var(--blue)); font-size:17px; font-variant-numeric:tabular-nums}
+.player span {white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.player[aria-pressed=true],button[data-player^="team-"][aria-pressed=true] {background:var(--team-wash);border-color:var(--team);box-shadow:inset 0 0 0 1px var(--team);color:var(--team)}
+.player[data-drag=true] {cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.player.drag-source {opacity:.55}
+.player.drag-card {position:fixed; top:0; left:0; z-index:99; pointer-events:none; background:var(--team-wash); border:1px solid var(--team); box-shadow:0 8px 24px #1d2a3a46; will-change:transform}
+.player.hover-target {outline:2px solid var(--team);outline-offset:-2px;background:var(--team-wash)}
+.lineup-fields {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-content:start;gap:6px 9px;border:1px solid var(--line);min-width:0;padding:8px;border-radius:7px}
+.lineup-fields legend {font-weight:700;padding:0 4px}
+.lineup-fields.away legend,.roster-field.away {color:var(--red)}
+.lineup-fields.home legend,.roster-field.home {color:var(--blue)}
+.lineup-fields select,.roster-field textarea {color:var(--ink)}
+.bench {display:grid; grid-template-columns:repeat(auto-fit,minmax(74px,1fr)); gap:4px;margin-top:3px}
+.actions {display:grid; gap:9px}
+.event {padding:3px; min-height:44px; border-color:#b8c5d0; font-size:13px; line-height:1.28}
+.event:not(:disabled):hover,.event.hover-target {background:#e4e8ec;border-color:#74808c}
+.event.hover-target {outline:2px solid #5b6672;outline-offset:-2px}
+.event:focus-visible {outline-color:#5b6672}
+.statusbar {display:flex; justify-content:space-between; gap:10px; padding:9px 24px; font-size:12px; border-top:1px solid var(--line); background:white; color:var(--sub)}
+#notice {color:var(--blue); text-align:right}
+.live-page .statusbar:not(.storage-error) {position:absolute;width:1px;height:1px;padding:0;margin:-1px;border:0;clip-path:inset(50%);overflow:hidden;white-space:nowrap}
+.storage-error #save-state {color:var(--red)}
+.stats {display:grid; gap:12px}
+.summary {display:grid; grid-template-columns:repeat(4,1fr); gap:8px}
+.metric {border:1px solid var(--line); border-radius:8px; padding:9px 12px; background:#f8fafc}
+.metric strong {display:block;font-size:22px;font-variant-numeric:tabular-nums}
+.table-scroll {overflow:auto}
+table {border-collapse:collapse;width:100%; font-variant-numeric:tabular-nums}
+th,td {padding:7px 6px; border:1px solid var(--line); text-align:center; white-space:nowrap}
+thead th {background:#edf1f5}
+th.win {background:var(--blueWash);color:var(--blue)}
+th.loss {background:var(--redWash);color:var(--red)}
+tbody th {text-align:left;background:white; position:sticky; left:0}
+tfoot th,tfoot td {background:#f2f5f8;font-weight:700}
+.zero {color:var(--sub)}
+textarea,input,select {border:1px solid var(--edge); padding:8px; border-radius:6px; background:white; min-height:40px; width:100%}
+textarea {resize:vertical}
+label {display:grid; gap:3px; font-weight:650; min-width:0}
+dialog {width:min(640px,calc(100% - 24px)); max-height:90vh; padding:17px; color:var(--ink); background:white; border:1px solid var(--edge); border-radius:12px; box-shadow:0 20px 55px #17283938}
+dialog.map-dialog {width:min(960px,calc(100vw - 20px - env(safe-area-inset-left) - env(safe-area-inset-right)));
+  max-height:calc(100dvh - 18px - env(safe-area-inset-top) - env(safe-area-inset-bottom));padding:12px;gap:8px}
+dialog.map-dialog[open] {display:grid;grid-template-columns:max-content minmax(0,1fr);align-items:center}
+dialog::backdrop {background:#1d2a3a65}
+.form-grid {display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; margin:13px 0}
+.full {grid-column:1/-1}
+.dialog-actions {justify-content:flex-end; margin-top:14px}
+.error {color:var(--red); margin-top:8px}
+.archive-item {display:flex; align-items:center; justify-content:space-between; gap:16px; padding:12px 14px; border-bottom:1px solid var(--line)}
+.archive-item:last-child {border-bottom:0}
+.archive-item small {display:block}
+@media(max-width:1180px) {
+  .team-panel .zone-row {grid-template-columns:1fr}
+  .team-panel .bench {grid-template-columns:1fr}
+}
+@media(max-width:760px) {
+  .top {min-height:52px; padding:4px 8px; gap:6px; flex-wrap:wrap}
+  .brand {gap:5px}
+  .brand strong {font-size:14px}
+  .ball {width:25px;height:25px}
+  .ball::before {inset:2px 5px}
+  .ball::after {inset:6px 2px}
+  nav {gap:1px}
+  nav button,.top-actions button {font-size:12px;padding:4px 6px;min-height:36px}
+  main {padding:8px}
+  .matchbar {gap:5px;margin-bottom:6px}
+  .matchbar h1 {font-size:15px}
+  .matchbar .row {gap:4px}
+  .matchbar .row button {font-size:12px;min-height:34px;padding:4px 6px}
+  .scoreboard {grid-template-columns:minmax(0,1fr) 65px minmax(0,1fr)}
+  .side-score {padding:6px;gap:5px;grid-template-columns:minmax(0,1fr) auto}
+  .score-value {gap:4px}
+  .score-value button {min-width:30px;min-height:32px;font-size:12px}
+  .team-name {font-size:13px}
+  .serve {vertical-align:1px;padding:0 3px;margin-inline-start:3px;font-size:10px}
+  .team-info small {margin-top:2px;font-size:10px}
+  .points {font-size:clamp(30px,8vw,53px)}
+  .score-center {padding:3px}
+  .score-center b {font-size:16px}
+  .score-center small {font-size:10px}
+  .score-tools {margin:6px 0 8px;gap:4px}
+  .score-tools button {padding:3px 6px;min-height:32px}
+  .score-tools .mini-actions {gap:4px}
+  .record-grid {grid-template-columns:minmax(0,1fr) minmax(0,2.7fr) minmax(0,1fr);gap:5px}
+  .record-grid .panel-head {padding:4px 5px;min-height:34px}
+  .record-grid .panel-head h2 {font-size:13px}
+  .record-grid .panel-body {padding:5px}
+  .team-panel .panel-head {display:grid;gap:2px}
+  .team-panel .panel-head button {min-height:29px;padding:1px 5px;font-size:11px;justify-self:start}
+  .team-panel h3 {font-size:12px}
+  .court {margin:4px 0 7px}
+  .zone-row {padding:3px;gap:3px}
+  .bench {margin-top:3px;gap:3px}
+  .player {gap:0 3px;padding:2px 3px;min-height:44px;font-size:12px}
+  .player b {font-size:15px}
+  .player span {line-height:1.17}
+  .action-row {grid-template-columns:39px minmax(0,1fr);gap:3px;padding:3px}
+  .action-row span {font-size:12px}
+  .action-options,.other-buttons {gap:3px}
+  .event {min-height:44px;font-size:12px;padding:2px}
+  .summary {grid-template-columns:repeat(2,1fr)}
+}
+@media(max-width:390px) {
+  .team-info small {display:none}
+  .record-grid .panel-body {padding:3px}
+  .team-panel .player {font-size:11px;gap:0 2px;padding:2px}
+  .team-panel .player b {font-size:13px}
+  .zone-row {padding:2px}
+}
+@media(max-width:550px) {
+  form .lineup-fields,form .roster-field {grid-column:1/-1}
+  dialog {max-height:calc(95dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom))}
+  dialog input,dialog select,dialog textarea {font-size:16px}
+}
+@media (orientation:landscape) and (max-height:540px) and (max-width:1080px) {
+  .top {min-height:36px;padding:2px 9px;gap:6px}
+  .brand {gap:6px}
+  .brand strong {font-size:14px}
+  .ball {width:22px;height:22px}
+  .ball::before {inset:1px 5px}
+  .ball::after {inset:5px 1px}
+  nav,.top-actions {gap:3px}
+  nav button,.top-actions button {min-height:32px;padding:2px 8px;font-size:12px}
+  main {padding:5px 6px 8px}
+  .live-header {display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 7px;margin-bottom:5px}
+  .live-header .scoreboard {grid-row:1;grid-column:1/-1;grid-template-columns:minmax(0,1fr) 145px minmax(0,1fr)}
+  .live-header .matchbar {grid-column:1;grid-row:2;gap:4px;margin:0}
+  .live-header .matchbar h1 {font-size:13px}
+  .live-header .matchbar .row,.live-header .score-tools .mini-actions,.live-header .set-tabs {gap:4px}
+  .live-header .score-tools {grid-column:2;grid-row:2;margin:0;gap:4px;justify-content:flex-end}
+  .live-header .matchbar button,.live-header .score-tools button {min-height:30px;padding:2px 6px;font-size:11px}
+  .side-score {padding:3px 10px;gap:6px}
+  .team-name {font-size:15px}
+  .team-info small {font-size:10px;margin:0}
+  .points {font-size:36px}
+  .score-value button {min-width:37px;min-height:33px}
+  .score-center {padding:3px;grid-auto-flow:column;align-items:center;gap:4px}
+  .score-center small {font-size:10px}
+  .score-center b {font-size:16px}
+  .record-grid {grid-template-columns:minmax(112px,1fr) minmax(0,3.85fr) minmax(112px,1fr);gap:6px}
+  .record-grid .panel-head {padding:2px 5px;min-height:29px}
+  .record-grid .panel-head h2 {font-size:13px}
+  .team-panel .panel-head {display:flex}
+  .team-panel .panel-head button {min-height:25px;padding:1px 4px;font-size:11px}
+  .record-grid .panel-body {padding:4px}
+  .team-panel h3 {font-size:12px}
+  .court {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));margin:3px 0 5px;border-top:2px solid var(--team)}
+  .team-panel .zone-row {grid-template-columns:minmax(0,1fr);padding:2px;gap:2px}
+  .zone-row:first-child {border-top:0;border-bottom:0;border-right:1px dashed var(--team-edge)}
+  .team-panel .bench {grid-template-columns:repeat(auto-fit,minmax(46px,1fr));gap:3px;margin-top:3px}
+  .player {padding:1px 3px;gap:0 2px;min-height:44px;font-size:12px}
+  .player b {font-size:14px}
+  .action-row {padding:3px 4px}
+  #record-actions .panel-head button {min-height:25px;padding:1px 6px;font-size:11px}
+  dialog.map-dialog {padding:8px;gap:6px}
+  dialog.map-dialog h2 {font-size:16px}
+  #court-player {font-size:12px}
+}
+@media (orientation:landscape) and (max-height:540px) and (max-width:880px) {
+  .live-header .matchbar h1 {display:none}
+  .record-grid {grid-template-columns:minmax(100px,1fr) minmax(0,4fr) minmax(100px,1fr)}
+}
+@media print {.top,.score-tools,.statusbar,.matchbar .row,.no-print{display:none!important}main{padding:0}.table-scroll{overflow:visible}.panel{break-inside:avoid}th,td{padding:4px 2px;font-size:8.6pt}.scoreboard{margin-bottom:8px}}
+.amend {min-height:25px;padding:1px 6px;font-size:11px;margin-left:5px;color:var(--blue)}
+@media print {.stats .log-panel{display:none}}
+
+</style>
+
+</head>
+<body>
+<header class="top">
+  <div class="brand"><span class="ball" aria-hidden="true"></span><strong>排球技术台</strong></div>
+  <nav id="nav" aria-label="主导航"></nav>
+  <div class="top-actions" id="top-actions"></div>
+</header>
+<main id="main"></main>
+<footer class="statusbar"><span id="save-state">正在读取本机记录</span><span id="notice" role="status"></span></footer>
+<dialog id="dialog" aria-labelledby="dialog-title"></dialog>
+<script>
+"use strict";
+
+const WIN = [
+  ["ace","发得"], ["kill","扣球",true], ["block","拦网",true],
+  ["oppServe","对发失"], ["oppAttack","对扣失"], ["oppChance","机失"]
+];
+const LOSS = [
+  ["oppKill","对方扣得",true], ["blocked","被拦",true], ["attackError","自方扣失",true],
+  ["serveError","发失"], ["setError","传失"], ["digError","防失"], ["chance","机会"]
+];
+const PASS = [["perfect","到"],["ok","般"],["broken","破"],["miss","失"]];
+const ZONES = [2,3,4];
+const COURT = {width:18,height:9,border:1.5};
+const labelMap = Object.fromEntries([...WIN,...LOSS,...PASS].map(([id,label]) => [id,label]));
+const pairedLabel = code => code==="miss"?"一传失":labelMap[code];
+const counterpart = {
+  kill:"oppKill",oppKill:"kill",block:"blocked",blocked:"block",
+  serveError:"oppServe",oppServe:"serveError",attackError:"oppAttack",oppAttack:"attackError",
+  chance:"oppChance",oppChance:"chance",ace:"miss"
+};
+const liveWins = WIN.filter(([code])=>["ace","kill","block"].includes(code));
+const liveLosses = LOSS.filter(([code])=>code!=="oppKill"&&code!=="blocked");
+const zonedCodes = new Set([...WIN,...LOSS].filter(item=>item[2]).map(item=>item[0]));
+const samplePlayers = [
+  ["1","周一帆","二传"],["4","许晨","接应"],["6","顾泽","副攻"],["8","陈宇","主攻"],
+  ["9","李扬","副攻"],["12","林昊","主攻"],["15","高翔","自由人"],["18","赵朗","主攻"]
+].map(([number,name,role],i) => ({id:"p"+i,number,name,role}));
+const sampleAway = [
+  ["2","苏航","二传"],["4","梁哲","接应"],["7","罗轩","副攻"],["8","徐凯","主攻"],
+  ["11","郑远","副攻"],["16","韩旭","主攻"],["19","吴宁","自由人"],["21","程越","主攻"]
+].map(([number,name,role],i) => ({id:"r"+i,number,name,role}));
+const SIDES = ["home","away"];
+const ROSTER = {home:"players",away:"awayPlayers"};
+const LINEUP = {home:"lineup",away:"awayLineup"};
+const opposite = side => side==="home"?"away":"home";
+const rosterOf = (m,side) => m[ROSTER[side]] || [];
+const sixSlots = ids => Array.from({length:6},(_,i)=>ids?.[i]||"");
+const $ = id => document.getElementById(id);
+const copy = value => JSON.parse(JSON.stringify(value));
+const uid = () => crypto.randomUUID ? crypto.randomUUID() : Date.now()+"-"+Math.random().toString(36).slice(2);
+const today = () => new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10);
+const esc = value => String(value ?? "").replace(/[&<>"']/g,ch => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[ch]);
+const storageKey = "volleyball-training-v1";
+const native = window.webkit?.messageHandlers?.volleyball;
+let store, page = "live", activeSet = -1, selected = "", noticeTimer, storageWarning = "", readOnly = false;
+let focusTarget = "", statsSide = "home", drag = null, suppressClick = false, showOtherActions = false;
+let traceDraft = null, recentPlayerTap = null;
+
+function makeSet(first, target, lineup, awayLineup) {
+  return {first,target,lineup:sixSlots(lineup),awayLineup:sixSlots(awayLineup),events:[],notes:"",closed:false};
+}
+
+function makeDemo() {
+  const m = {id:"demo",title:"队内对抗 · 演示记录",date:today(),time:"",home:"训练蓝队",away:"训练红队",
+    mode:"training",target:25,players:copy(samplePlayers),awayPlayers:copy(sampleAway),sets:[],updated:Date.now()};
+  const s = makeSet("home",25,m.players.map(p=>p.id),m.awayPlayers.map(p=>p.id));
+  const add = (side,code,id,zone,reception) => s.events.push({type:"point",side,code,player:id,zone,reception});
+  add("home","ace","p0"); add("away","oppKill","",4); add("home","kill","p3",4);
+  s.events.push({type:"pass",code:"perfect",player:"p6"});
+  add("home","block","p2",3); add("away","serveError","p2"); add("home","oppServe","");
+  add("home","kill","p1",2); add("away","blocked","p5",4); add("away","oppKill","",2);
+  add("home","kill","p5",4); add("home","oppAttack",""); add("away","setError","p0",0,"miss");
+  s.events.push({type:"pass",code:"ok",player:"p3"});
+  add("home","block","p4",3); add("away","attackError","p3",4);
+  add("away","","p6",0,"miss"); add("home","kill","p3",4);
+  add("home","oppChance",""); add("home","ace","p5"); add("home","kill","p1",2);
+  add("away","oppKill","",4); add("home","block","p2",3);
+  m.sets.push(s);
+  return {version:1,current:m.id,matches:[m]};
+}
+
+function boot(saved,error) {
+  if (saved?.version === 1 && Array.isArray(saved.matches) && saved.matches.some(m => m.id === saved.current)) {
+    store = saved;
+  } else {
+    store = makeDemo();
+    if (saved || error) {
+      readOnly = true;
+      storageWarning = "无法读取原记录，当前仅显示演示";
+    }
+  }
+  const demo = store.matches.find(m=>m.id==="demo"&&!m.awayPlayers);
+  if (demo) {
+    demo.awayPlayers = copy(sampleAway);
+    for (const set of demo.sets) set.awayLineup = sixSlots(sampleAway.map(p=>p.id));
+  }
+  render();
+}
+
+function save() {
+  match().updated = Date.now();
+  if (readOnly) return;
+  if (native) {
+    native.postMessage({type:"save",text:JSON.stringify(store)});
+  } else {
+    try {
+      localStorage.setItem(storageKey,JSON.stringify(store));
+      storageWarning = "";
+    } catch {
+      storageWarning = "浏览器无法保存，请导出 CSV 留存";
+    }
+  }
+}
+
+window.volleyballSaveResult = ok => {
+  if (readOnly) return;
+  storageWarning = ok ? "" : "本机保存失败，请导出 CSV 留存";
+  updateSaveStatus();
+};
+
+function match() { return store.matches.find(m => m.id === store.current); }
+function index() {
+  const last = match().sets.length-1;
+  return activeSet < 0 ? last : Math.min(last,activeSet);
+}
+function set() { return match().sets[index()]; }
+
+function project(s,m=match()) {
+  const score = {home:0,away:0};
+  const timeouts = {home:0,away:0};
+  const rotation = {home:0,away:0};
+  let serve = s.first;
+  const lineups = {home:sixSlots(s.lineup),away:sixSlots(s.awayLineup)};
+  const log = s.events.map(event => {
+    if (event.type === "point") {
+      score[event.side]++;
+      if (serve !== event.side) {
+        serve = event.side;
+        rotation[serve]++;
+        const lineup = lineups[serve];
+        lineups[serve] = [...lineup.slice(1),lineup[0]];
+      }
+    }
+    if (event.type === "timeout") timeouts[event.side]++;
+    if (event.type === "sub") {
+      const side = event.side || "home";
+      lineups[side] = lineups[side].map(id=>id===event.out?event.player:id);
+    }
+    if (event.type === "oppSub") {
+      const players = rosterOf(m,"away");
+      const out = players.find(p=>Number(p.number)===Number(event.outNumber));
+      const incoming = players.find(p=>Number(p.number)===Number(event.inNumber));
+      if (out && incoming && !lineups.away.includes(incoming.id)) {
+        lineups.away = lineups.away.map(id=>id===out.id?incoming.id:id);
+      }
+    }
+    return {...event,score:score.home+"–"+score.away};
+  });
+  const high = Math.max(score.home,score.away);
+  const ready = high >= s.target && Math.abs(score.home-score.away) >= 2;
+  return {score,serve,lineups,timeouts,rotation,ready,log};
+}
+
+function tallySets(m) {
+  const wins = {home:0,away:0};
+  for (const s of m.sets) {
+    if (!s.closed) continue;
+    const {score} = project(s,m);
+    if (score.home !== score.away) wins[score.home > score.away ? "home" : "away"]++;
+  }
+  return wins;
+}
+
+function getPlayer(id) {
+  return SIDES.flatMap(side=>rosterOf(match(),side)).find(p=>p.id===id);
+}
+function selectedSide(id=selected) {
+  return id==="team-away"||rosterOf(match(),"away").some(p=>p.id===id)?"away":"home";
+}
+function eligiblePlayers(m,side) {
+  return rosterOf(m,side).filter(p=>m.mode!=="standard"||p.role!=="自由人");
+}
+function missingAwayLineup(s=set(),m=match()) {
+  return rosterOf(m,"away").length>0 && !s.awayLineup?.some(Boolean);
+}
+function playerName(id) {
+  const p = getPlayer(id);
+  return p ? p.number+" "+p.name : "球队／未归属";
+}
+function canEdit() { return !readOnly && index() === match().sets.length-1 && !set().closed; }
+function announce(message) {
+  $("notice").textContent = message;
+  clearTimeout(noticeTimer);
+  noticeTimer = setTimeout(() => {$("notice").textContent = "";},3800);
+}
+
+function updateSaveStatus() {
+  $("save-state").textContent = storageWarning || "本机自动保存";
+  $("save-state").closest("footer").classList.toggle("storage-error",Boolean(storageWarning));
+}
+
+function render() {
+  const m = match();
+  $("nav").innerHTML = [["live","现场记录"],["stats","技术统计"],["archive","本机记录"]].map(([key,label]) =>
+    '<button data-nav="'+key+'" '+(page===key?'class="current" aria-current="page"':'')+'>'+label+'</button>').join("");
+  $("top-actions").innerHTML = button("new","＋ 新建训练","primary",readOnly);
+  document.body.classList.toggle("live-page",page==="live");
+  updateSaveStatus();
+  $("main").innerHTML = page==="archive" ? archive(m) : page==="stats" ? review(m) : live(m);
+  if (focusTarget) {
+    [...document.querySelectorAll("[data-focus]")].find(el => el.dataset.focus === focusTarget)?.focus({preventScroll:true});
+    focusTarget = "";
+  }
+}
+
+function button(action,label,cls="",disabled=false) {
+  return '<button type="button" data-act="'+action+'" class="'+cls+'" '+(disabled?"disabled":"")+'>'+label+'</button>';
+}
+
+function scoreboard(m,stats) {
+  const s = set();
+  const p = project(s);
+  const wins = tallySets(m);
+  const writing = canEdit()&&!(m.mode==="standard"&&p.ready);
+  const sides = SIDES.map(side => {
+    const meta = s.closed ? "已结束" : "暂停 "+p.timeouts[side]+" 次 · 第 "+(p.rotation[side]%6+1)+" 轮";
+    return '<div class="side-score '+side+'"><div class="team-info"><strong class="team-name">'+esc(m[side])+
+      (p.serve===side&&!s.closed?'<span class="serve">发球</span>':"")+
+      '</strong><small>'+meta+'</small></div><div class="score-value"><div class="points">'+p.score[side]+'</div>'+
+      (stats?"":'<button class="quick-'+side+'" data-act="quick-'+side+'" aria-label="'+esc(m[side])+'加一分" '+
+        (!writing?"disabled":"")+'>+1</button>')+'</div></div>';
+  });
+  return '<div class="scoreboard" aria-label="本局比分">'+sides[0]+'<div class="score-center"><small>第 '+(index()+1)+
+    ' 局 · '+s.target+' 分</small><b>'+wins.home+' : '+wins.away+'</b><small>大比分'+(p.ready&&!s.closed?" · 可结束本局":"")+
+    '</small></div>'+sides[1]+'</div>';
+}
+
+function header(m,stats) {
+  const mode = m.mode==="standard"?"五局三胜":"自由训练";
+  const meta = stats?'<small>'+esc([m.date,m.time,mode].filter(Boolean).join(" · "))+'</small>':"";
+  return '<div class="matchbar"><div><h1>'+esc(m.title)+'</h1>'+meta+'</div><div class="row">'+(stats ? button("export","导出 CSV","primary")+button("print","打印 / PDF") :
+      button("settings","队伍与赛制","",readOnly)+button("undo","↶ 撤销末笔","",!canEdit()||!set().events.length))+
+    '</div></div>'+scoreboard(m,stats)+setToolbar(m,stats);
+}
+
+function setToolbar(m,stats) {
+  const p = project(set());
+  const tabs = m.sets.map((s,i) => {
+    const q = project(s).score;
+    const current = i===index();
+    return '<button data-set="'+i+'" class="'+(current?"current":"")+'" '+(current?'aria-current="true"':'')+
+      '>第 '+(i+1)+' 局'+(s.closed?" · "+q.home+"–"+q.away:"")+'</button>';
+  }).join("");
+  const wins = tallySets(m);
+  const canNext = !readOnly && set().closed && index()===m.sets.length-1 && (m.mode!=="standard"||Math.max(wins.home,wins.away)<3);
+  const controls = stats ? SIDES.map(side=>'<button data-stats-side="'+side+'" class="team-tab '+side+
+    '" aria-pressed="'+(statsSide===side)+'">'+esc(m[side])+'</button>').join("") :
+    button("lineup","首发 / 发球","",!canEdit()||(set().events.length>0&&!missingAwayLineup()))+
+    button("interrupt","暂停 / 换人","",!canEdit()||(m.mode==="standard"&&p.ready))+
+    (canNext ? button("next","开启下一局","primary") :
+      button("close-set","结束本局","",!canEdit()||(m.mode==="standard"&&!p.ready)))+
+    (set().closed&&index()===m.sets.length-1&&!readOnly ? button("reopen","重新打开本局") : "");
+  return '<div class="score-tools"><div class="set-tabs" aria-label="局次">'+tabs+'</div><div class="mini-actions">'+controls+'</div></div>';
+}
+
+function live(m) {
+  const s = set();
+  const p = project(s);
+  const writing = canEdit() && !(m.mode==="standard"&&p.ready);
+  const primary = liveWins.filter(item=>item[2]).map(item=>zonedActionRow(item,writing)).join("")+
+    actionRow("一传",PASS.map(([code,label])=>actionButton(code,label,0,writing)).join(""));
+  const secondary = zonedActionRow(liveLosses.find(item=>item[2]),writing)+
+    '<div class="other-buttons">'+[...liveWins,...liveLosses].filter(item=>!item[2])
+      .map(([code,label])=>actionButton(code,label,0,writing)).join("")+'</div>';
+  const actions = '<section id="record-actions" class="panel" aria-label="技术动作"><div class="panel-head"><h2>技术动作</h2>'+
+    '<div class="action-toolbar">'+button("open-court","场地图")+
+    '<button type="button" data-act="toggle-other" data-focus="other-actions-toggle" aria-controls="other-actions" aria-expanded="'+
+    showOtherActions+'">'+(showOtherActions?"收起其他动作":"其他动作")+'</button></div></div>'+
+    '<div class="panel-body"><div id="primary-actions">'+primary+'</div><div id="other-actions" '+(showOtherActions?"":"hidden")+
+    '>'+secondary+'</div></div></section>';
+  return '<div class="live-header">'+header(m,false)+'</div><div class="record-grid">'+teamPanel(m,"home",p,writing)+actions+teamPanel(m,"away",p,writing)+'</div>';
+}
+
+function courtBounds() {
+  return {width:COURT.width+2*COURT.border,height:COURT.height+2*COURT.border};
+}
+
+function pointOnCourt(map,clientX,clientY) {
+  const rect = map.getBoundingClientRect(), bounds = courtBounds();
+  const position = (pixel,extent,span)=>Math.round((Math.max(0,Math.min(1,pixel/extent))*span-COURT.border)*100)/100;
+  return {x:position(clientX-rect.left,rect.width,bounds.width),y:position(clientY-rect.top,rect.height,bounds.height)};
+}
+
+function courtPercent(point) {
+  const bounds = courtBounds();
+  return {x:(point.x+COURT.border)/bounds.width*100,y:(point.y+COURT.border)/bounds.height*100};
+}
+
+function validCourtPoint(point) {
+  return Number.isFinite(point?.x)&&Number.isFinite(point?.y);
+}
+
+function landingStatus(point) {
+  return point.x>=0&&point.x<=COURT.width&&point.y>=0&&point.y<=COURT.height?"界内":"界外";
+}
+
+function courtMap(track,writing) {
+  let marks = "";
+  if (validCourtPoint(track?.hit)) {
+    const from = courtPercent(track.hit);
+    const marker = (point,cls,label)=>'<span class="court-marker '+cls+'" aria-hidden="true" style="left:'+point.x+'%;top:'+point.y+'%">'+label+'</span>';
+    if (validCourtPoint(track.land)) {
+      const to = courtPercent(track.land);
+      const bounds = courtBounds();
+      const dx = to.x-from.x, dy = (to.y-from.y)*bounds.height/bounds.width;
+      marks += '<span class="court-trace" aria-hidden="true" style="left:'+from.x+'%;top:'+from.y+
+        '%;width:'+Math.hypot(dx,dy)+'%;transform:rotate('+Math.atan2(dy,dx)+'rad)"></span>';
+      marks += marker(to,landingStatus(track.land)==="界外"?"land-marker out-marker":"land-marker","落");
+    }
+    marks += marker(from,"hit-marker","击");
+  }
+  const instruction = writing?(track.hit?"，选择落点":"，选择击球点"):"";
+  return '<div id="court-map" role="img" aria-label="排球场俯视图'+instruction+'" data-write="'+writing+
+    '"><span class="map-field" aria-hidden="true"></span>'+
+    '<span class="map-attack near" aria-hidden="true"></span><span class="map-attack far" aria-hidden="true"></span>'+
+    '<span class="map-net" aria-hidden="true"></span>'+marks+'</div>';
+}
+
+function openCourt(player=selected) {
+  const s = set();
+  const editable = canEdit()&&!(match().mode==="standard"&&project(s).ready);
+  traceDraft = editable&&getPlayer(player)?{set:s,player,hit:null}:null;
+  show("场地图",'<span id="court-player"></span><div class="court-stage"></div>',"map-dialog");
+  refreshCourtDialog();
+}
+
+function refreshCourtDialog() {
+  const latest = set().events.findLast(e=>e.type==="trajectory");
+  const track = traceDraft||latest;
+  $("court-player").textContent = track?playerName(track.player):"";
+  $("dialog").querySelector(".court-stage").innerHTML = courtMap(track,Boolean(traceDraft));
+}
+
+function selectCourtPoint(map,event) {
+  if (!traceDraft||traceDraft.set!==set()||map.dataset.write!=="true"||!getPlayer(traceDraft.player)) return;
+  const point = pointOnCourt(map,event.clientX,event.clientY);
+  const {player,hit} = traceDraft;
+  if (!hit) {
+    traceDraft.hit = point;
+    refreshCourtDialog();
+    return;
+  }
+  record({type:"trajectory",team:selectedSide(player),player,hit,land:point});
+  refreshCourtDialog();
+}
+
+function pointDescription(point) {
+  return validCourtPoint(point)?point.x.toFixed(2)+", "+point.y.toFixed(2)+" m":"";
+}
+
+function teamPanel(m,side,p,writing) {
+  const lineup = p.lineups[side];
+  const bench = rosterOf(m,side).filter(player=>!lineup.includes(player.id));
+  const cards = numbers => numbers.map(n=>playerCard(lineup[n-1],true,writing)).join("");
+  const key = "team-"+side;
+  return '<section class="panel team-panel '+key+'" aria-label="'+esc(m[side])+'阵容"><div class="panel-head"><h2>'+esc(m[side])+'</h2>'+
+    '<button data-player="'+key+'" data-focus="p-'+key+'" aria-pressed="'+(selected===key)+'" '+(!writing?"disabled":"")+'>球队</button></div>'+
+    '<div class="panel-body"><h3>场上</h3><div class="court">'+
+    '<div class="zone-row">'+cards([4,3,2])+'</div><div class="zone-row">'+cards([5,6,1])+'</div></div>'+
+    '<h3>替补</h3><div class="bench">'+(bench.map(player=>playerCard(player.id,false,writing)).join("")||'<small>无替补</small>')+
+    '</div>'+(!rosterOf(m,side).length&&writing?button("settings","录入名单","add-roster"):"")+'</div></section>';
+}
+
+function playerCard(id,inCourt,enabled) {
+  const p = getPlayer(id);
+  return '<button class="player" data-player="'+esc(id)+'" data-focus="p-'+esc(id)+'" data-drag="'+Boolean(p&&enabled)+
+    '" data-slot="'+(inCourt?"court":"bench")+'" aria-pressed="'+Boolean(id&&selected===id)+'" '+(!p||!enabled?"disabled":"")+
+    (p?' title="'+esc(p.name)+'"':"")+'><b>'+esc(p?.number||"—")+'</b><span>'+esc(p?.name||"空位")+'</span></button>';
+}
+
+function actionButton(code,label,zone,enabled) {
+  const suffix = zone?"-"+zone:"";
+  return '<button class="event" data-event="'+code+'" data-focus="e-'+code+suffix+'" '+
+    (zone?'data-zone="'+zone+'" aria-label="'+label+' '+zone+' 号位" ':"")+
+    (!enabled?"disabled":"")+'>'+(zone?zone:label)+'</button>';
+}
+
+function actionRow(label,buttons) {
+  return '<div class="action-row" role="group" aria-label="'+label+'"><span>'+label+'</span><div class="action-options">'+
+    buttons+'</div></div>';
+}
+
+function zonedActionRow([code,label],enabled) {
+  return actionRow(label,ZONES.map(zone=>actionButton(code,label,zone,enabled)).join(""));
+}
+
+function pairedStat(e) {
+  if (e.type!=="point") return null;
+  const code = e.reception ? "ace" : counterpart[e.code];
+  if (!code) return null;
+  // Both attack columns describe the same hitter. The blocker and the blocked hitter have separate zones.
+  const sharedZone = e.code==="kill"||e.code==="oppKill";
+  return {
+    code,team:opposite(e.team||"home"),player:e.peerPlayer||"",
+    zone:sharedZone?e.zone:e.peerZone
+  };
+}
+
+function canSetPairedZone(e,peer) {
+  return zonedCodes.has(peer.code)&&e.code!=="kill"&&e.code!=="oppKill";
+}
+
+function eventText(e) {
+  if (e.type==="trajectory") return [match()[e.team]+" 击球轨迹 · "+landingStatus(e.land),
+    playerName(e.player)+" · 击球 "+pointDescription(e.hit)+" → 落点 "+pointDescription(e.land)];
+  if (e.type==="timeout") return [match()[e.side]+" 暂停",""];
+  if (e.type==="sub") return [match()[e.side||"home"]+(e.libero?" 自由人替换":" 换人"),playerName(e.out)+" → "+playerName(e.player)];
+  if (e.type==="oppSub") return [match().away+" 换人",e.outNumber+" → "+e.inNumber];
+  if (e.type==="pass") return [match()[e.team||"home"]+" 一传 · "+labelMap[e.code],playerName(e.player)];
+  const label = e.code ? labelMap[e.code] : e.reception ? "一传失分" : "得分 · 待补";
+  const team = e.code||e.reception ? e.team||"home" : e.side;
+  const peer = pairedStat(e);
+  const detail = playerName(e.player)+(peer?" / "+match()[peer.team]+" "+pairedLabel(peer.code)+
+    (peer.zone?" "+peer.zone+"号位":"")+(peer.player?" · "+playerName(peer.player):""):"");
+  return [match()[team]+" "+label+(e.zone?" · "+e.zone+" 号位":"")+(e.reception&&e.code?" · 一传失":""),detail];
+}
+
+function logPanel(p) {
+  const list = p.log.map((event,i)=>({...event,number:i}));
+  return '<section class="panel log-panel"><div class="panel-head"><h2>本局逐球记录</h2><small>'+p.log.length+' 笔</small></div><div class="log">'+(list.length ? [...list].reverse().map(e => {
+      const [title,detail] = eventText(e);
+      const amend = !readOnly&&e.type==="point"&&!e.code&&!e.reception;
+      const peer = !readOnly&&pairedStat(e);
+      const buttonHtml = amend?'<button class="amend no-print" data-amend="'+e.number+'">补记</button>':
+        peer?'<button class="amend no-print" data-peer="'+e.number+'">补对侧</button>':"";
+      return '<div class="log-item '+(e.type==="point"?(e.side==="home"?"win":"loss"):"")+
+        '"><b>'+e.score+'</b><div>'+esc(title)+buttonHtml+(detail?'<small>'+esc(detail)+'</small>':"")+'</div></div>';
+    }).join("") : '<p class="empty">本局还没有记录。</p>')+'</div></section>';
+}
+
+function record(event) {
+  if (!canEdit()) return;
+  const isReady = match().mode==="standard"&&project(set()).ready;
+  if (isReady) return;
+  set().events.push(event);
+  traceDraft = null;
+  save();
+  render();
+  announce("已记 "+eventText(event)[0]);
+}
+
+function eventAction(id,forced,zone=0) {
+  if (!canEdit()) return;
+  const pass = PASS.some(item => item[0]===id);
+  const entry = [...WIN,...LOSS].find(item => item[0]===id);
+  const choice = forced || selected;
+  const team = selectedSide(choice);
+  const side = WIN.includes(entry)?team:opposite(team);
+  if ((!pass&&!entry)||(entry?.[2]&&!ZONES.includes(zone))) return;
+  if (!getPlayer(choice)&&(pass||!choice.startsWith("team-"))) {
+    const players = rosterOf(match(),team);
+    show("选择"+match()[team]+"球员",'<p class="hint">'+(players.length?esc(labelMap[id])+'需归到球员。':'请先在「队伍与赛制」录入名单。')+
+      '</p><div class="bench">'+players.map(p=>'<button data-pick="'+esc(p.id)+'">'+esc(p.number+" "+p.name)+'</button>').join("")+
+      (!pass?'<button data-pick="team-'+team+'">球队</button>':"")+
+      '</div><div class="dialog-actions">'+button("dialog-cancel","取消")+'</div>');
+    $("dialog").querySelectorAll("[data-pick]").forEach(el => {
+      el.onclick = () => {
+        $("dialog").close();
+        selected = el.dataset.pick;
+        eventAction(id,selected,zone);
+      };
+    });
+    return;
+  }
+  const player = getPlayer(choice)?choice:"";
+  if (forced) selected = forced;
+  if (pass) {
+    if (id!=="miss") {
+      record({type:"pass",code:id,player,team});
+      return;
+    }
+    const last = set().events.at(-1);
+    const canAssign = last?.type==="point"&&last.code==="ace"&&last.side===opposite(team)&&!last.peerPlayer;
+    const choices = canAssign?'<button id="pass-link" class="primary">补到上一球发得</button>':"";
+    show("一传 · 失",'<p>'+esc(playerName(player))+'</p>'+
+      '<div class="dialog-actions">'+button("dialog-cancel","取消")+choices+
+      '<button id="pass-only">'+(canAssign?"另记一传":"只记一传")+'</button><button id="pass-point" '+
+      (canAssign?"":'class="primary"')+'>'+(canAssign?"另记":"同时记")+esc(match()[opposite(team)])+' +1</button></div>');
+    if (canAssign) $("pass-link").onclick = () => {
+      $("dialog").close();
+      last.peerPlayer = player;
+      save();
+      render();
+      announce("已补接发球员");
+    };
+    $("pass-only").onclick = () => {
+      $("dialog").close();
+      record({type:"pass",code:id,player,team});
+    };
+    $("pass-point").onclick = () => {
+      $("dialog").close();
+      record({type:"point",side:opposite(team),code:"",player,team,reception:"miss"});
+    };
+    return;
+  }
+  const event = {type:"point",side,code:id,player,team,zone};
+  if (id!=="setError") {
+    record(event);
+    return;
+  }
+  show("传失",'<p>'+esc(playerName(player))+'</p>'+
+    '<div class="dialog-actions">'+button("dialog-cancel","取消")+'<button id="set-and-pass">传失＋一传失</button><button id="set-only" class="primary">只记传失</button></div>');
+  $("set-only").onclick = () => {$("dialog").close();record(event);};
+  $("set-and-pass").onclick = () => {$("dialog").close();record({...event,reception:"miss"});};
+}
+
+function statColumns(items,counts={}) {
+  return items.map(([id,label,zoned])=>{
+    if (!zoned) return {label,columns:[{id,zone:0,label}]};
+    const positions = Object.values(counts).some(row=>row[id+"/0"]) ? [...ZONES,0] : ZONES;
+    return {label,columns:positions.map(zone=>({id,zone,label:label+" "+(zone?zone+"号位":"未记号位")}))};
+  });
+}
+const passCols = statColumns(PASS).flatMap(group=>group.columns);
+
+function statistics(s) {
+  const rows = [...rosterOf(match(),statsSide).map(p=>p.id),""];
+  const counts = Object.fromEntries(rows.map(id=>[id,{}]));
+  const summary = {selfPoints:0,oppErrors:0,selfErrors:0,oppPoints:0,pendingHome:0,pendingAway:0};
+  const add = (id,code,zone) => {
+    const row = counts[id] || counts[""];
+    const key = code+"/"+(zone||0);
+    row[key] = (row[key]||0)+1;
+  };
+  for (const e of s.events) {
+    const owner = e.team || "home";
+    if (owner===statsSide) {
+      if ((e.type==="pass"||e.type==="point")&&e.code) add(e.player,e.code,e.zone);
+      if (e.type==="point"&&e.reception) add(e.player,e.reception,0);
+    }
+    if (e.type!=="point") continue;
+    const peer = pairedStat(e);
+    if (peer?.team===statsSide) add(peer.player,peer.code,peer.zone);
+    const won = e.side===statsSide;
+    if (!e.code&&!e.reception) {
+      summary[won?"pendingHome":"pendingAway"]++;
+      continue;
+    }
+    const activePoint = e.reception || ["ace","kill","block","oppKill","blocked"].includes(e.code);
+    if (won) summary[activePoint?"selfPoints":"oppErrors"]++;
+    else summary[activePoint?"oppPoints":"selfErrors"]++;
+  }
+  const winGroups = statColumns(WIN,counts), lossGroups = statColumns(LOSS,counts);
+  const pointCols = [...winGroups,...lossGroups].flatMap(group=>group.columns);
+  return {rows,counts,summary,winGroups,lossGroups,pointCols};
+}
+
+function tableBody(rows,counts,cols) {
+  const cells = values => values.map(v => '<td class="'+(v?"":"zero")+'">'+v+'</td>').join("");
+  const count = (id,c) => counts[id][c.id+"/"+c.zone]||0;
+  return '<tbody>'+rows.map(id => '<tr><th scope="row">'+esc(playerName(id))+'</th>'+
+    cells(cols.map(c=>count(id,c)))+'</tr>').join("")+'</tbody><tfoot><tr><th scope="row">合计</th>'+
+    cells(cols.map(c=>rows.reduce((n,id)=>n+count(id,c),0)))+'</tr></tfoot>';
+}
+
+function review(m) {
+  const s = set();
+  const {rows,counts,summary,winGroups,lossGroups,pointCols} = statistics(s);
+  const grouped = groups => groups.map(({label,columns})=>'<th scope="col" '+
+    (columns.length>1?'colspan="'+columns.length+'"':'rowspan="2"')+'>'+label+'</th>').join("");
+  const zones = groups => groups.filter(group=>group.columns.length>1).flatMap(group=>group.columns)
+    .map(c=>'<th scope="col">'+(c.zone||"未记")+'</th>').join("");
+  const winWidth = winGroups.reduce((n,group)=>n+group.columns.length,0);
+  const points = '<section class="panel"><div class="panel-head"><h2>'+esc(m[statsSide])+' · 得失分统计</h2><small>双向统计 · 归属不明时记球队</small></div><div class="table-scroll"><table>'+
+    '<thead><tr><th rowspan="3" scope="col">姓名</th><th class="win" scope="colgroup" colspan="'+winWidth+
+    '">得分</th><th class="loss" scope="colgroup" colspan="'+(pointCols.length-winWidth)+'">失分</th></tr><tr>'+
+    grouped(winGroups)+grouped(lossGroups)+'</tr><tr>'+zones(winGroups)+zones(lossGroups)+'</tr></thead>'+tableBody(rows,counts,pointCols)+'</table></div></section>';
+  const pass = '<section class="panel"><div class="panel-head"><h2>一传</h2></div><div class="table-scroll"><table><thead><tr>'+
+    '<th scope="col">姓名</th>'+PASS.map(([,label])=>'<th scope="col">'+label+'</th>').join("")+
+    '</tr></thead>'+tableBody(rows,counts,passCols)+'</table></div></section>';
+  const metrics = [["自得",summary.selfPoints],["对失",summary.oppErrors],["自失",summary.selfErrors],["对得",summary.oppPoints]];
+  const names = [["自得","本方主动得分"],["对失","对方失误送分"],["自失","本方失误送分"],["对得","对方主动得分"]];
+  const notes = '<section class="panel"><div class="panel-head"><h2>统计分析</h2>'+button("notes","编辑备注","no-print",readOnly)+
+    '</div><div class="panel-body actions"><div class="summary">'+metrics.map(([label,n],i)=>
+      '<div class="metric" title="'+names[i][1]+'">'+label+'<strong>'+n+'</strong></div>').join("")+
+    '</div><p class="hint">待补原因 · 本方 '+summary.pendingHome+' 分 / 对方 '+summary.pendingAway+' 分</p>'+
+    '<p style="white-space:pre-wrap">'+esc(s.notes||"暂无备注")+'</p></div></section>';
+  return header(m,true)+'<div class="stats">'+points+pass+notes+logPanel(project(s))+'</div>';
+}
+
+function archive(m) {
+  const list = [...store.matches].sort((a,b)=>b.updated-a.updated).map(item => {
+    const wins = tallySets(item);
+    const closed = item.sets.filter(s=>s.closed).length;
+    return '<div class="archive-item"><div><h3>'+esc(item.title)+'</h3><small>'+esc(item.date+" · "+item.home+" / "+item.away)+
+      '</small><small>大比分 '+wins.home+' : '+wins.away+' · '+closed+' 局已结束'+(item.id===m.id?' · 当前打开':'')+
+      '</small></div><button data-open="'+esc(item.id)+'">打开</button></div>';
+  }).join("");
+  return '<div class="matchbar"><div><h1>本机记录</h1><small>打开训练记录，继续录入或查看各局统计</small></div></div>'+
+    '<section class="panel">'+list+'</section>';
+}
+
+function show(title,body,cls="") {
+  const dialog = $("dialog");
+  if (dialog.open) dialog.close();
+  dialog.className = cls;
+  dialog.innerHTML = '<h2 id="dialog-title">'+esc(title)+'</h2>'+body;
+  dialog.showModal();
+}
+
+function form(title,fields,submitLabel,onSubmit) {
+  show(title,'<form id="active-form"><div class="form-grid">'+fields+
+    '</div><p id="form-error" class="error" role="alert"></p><div class="dialog-actions">'+button("dialog-cancel","取消")+
+    '<button class="primary" type="submit">'+submitLabel+'</button></div></form>');
+  $("active-form").onsubmit = e => {
+    e.preventDefault();
+    const error = onSubmit(new FormData(e.currentTarget));
+    if (error) $("form-error").textContent = error;
+    else $("dialog").close();
+  };
+}
+
+function input(label,name,value,type="text",attrs="") {
+  return '<label>'+label+'<input name="'+name+'" type="'+type+'" value="'+esc(value)+'" '+attrs+'></label>';
+}
+
+function setup(isNew) {
+  const m = match();
+  const canChangeRules = isNew || (m.sets.length===1&&!m.sets[0].closed&&!m.sets[0].events.length);
+  const teamForm = input("训练名称","title",isNew?"队内训练":m.title,"text","maxlength=60 required")+
+    input("日期","date",isNew?today():m.date,"date","required")+input("时间（选填）","time",isNew?"":m.time,"time")+
+    input("蓝队队名","home",isNew?"训练蓝队":m.home,"text","maxlength=30 required")+
+    input("红队队名","away",isNew?"训练红队":m.away,"text","maxlength=30 required");
+  const ruleForm = canChangeRules ?
+    '<label>赛制<select name="mode"><option value="training">自由训练</option><option value="standard" '+
+    (!isNew&&m.mode==="standard"?'selected':'')+'>五局三胜</option></select></label>'+
+    input("训练每局目标分","target",isNew?25:m.target,"number","min=1 max=99 required") : "";
+  const rosterForm = SIDES.map(side=>{
+    const roster = isNew?"":rosterOf(m,side).map(p=>[p.number,p.name,p.role].filter(Boolean).join(" ")).join("\n");
+    const label = side==="home"?"蓝队":"红队";
+    const required = isNew||side==="home"||roster?"required":"";
+    return '<label class="roster-field '+side+'">'+label+'名单<textarea name="'+ROSTER[side]+
+      '" rows="6" maxlength="3000" '+required+' placeholder="1 王一 二传&#10;8 李二 主攻">'+esc(roster)+'</textarea></label>';
+  }).join("")+'<p class="hint full">一行一人，格式为「号码 姓名 位置」。同队号码不能重复，位置可省略。</p>';
+  form(isNew?"新建训练":"队伍与赛制",teamForm+ruleForm+rosterForm,isNew?"创建并设首发":"保存",data=>{
+    const value = key => String(data.get(key)||"").trim();
+    const names = Object.fromEntries(["title","date","time","home","away"].map(key=>[key,value(key)]));
+    if (!names.title||!names.home||!names.away) return "训练名称和两个队名都需要填写。";
+    const rosters = {};
+    for (const side of SIDES) {
+      const label = side==="home"?"蓝队":"红队";
+      const rows = value(ROSTER[side]).split(/\r?\n/).filter(line=>line.trim()).map(line=>line.trim().split(/\s+/));
+      if (((isNew||side==="home")&&!rows.length)||rows.length>30||rows.some(row=>!/^\d{1,3}$/.test(row[0])||!row[1])) {
+        return label+"每行至少填写号码和姓名，每队最多 30 人。";
+      }
+      const numbers = new Set(rows.map(row=>Number(row[0])));
+      if (numbers.size!==rows.length) return label+"的球衣号码有重复。";
+      const previous = isNew?[]:rosterOf(m,side);
+      const used = new Set(m.sets.flatMap(s=>[...(s[LINEUP[side]]||[]),...s.events.flatMap(e=>[e.player,e.out,e.peerPlayer])]));
+      if (!canChangeRules&&previous.some(p=>used.has(p.id)&&!numbers.has(Number(p.number)))) {
+        return label+"已有上场或统计记录的球员需要保留原号码。";
+      }
+      rosters[ROSTER[side]] = rows.map(([number,name,...role])=>({
+        number,name,role:role.join(" "),id:previous.find(p=>Number(p.number)===Number(number))?.id||uid()
+      }));
+    }
+    const addAway = !rosterOf(m,"away").length&&rosters.awayPlayers.length>0;
+    const draft = isNew?{id:uid(),sets:[]}:m;
+    Object.assign(draft,names,rosters);
+    if (canChangeRules) {
+      const standard = value("mode")==="standard";
+      draft.mode = standard?"standard":"training";
+      draft.target = standard?25:Number(value("target"));
+      if (!draft.sets.length) draft.sets.push(makeSet("home",draft.target));
+      const first = draft.sets[0];
+      first.target = draft.target;
+      for (const side of SIDES) {
+        const eligible = eligiblePlayers(draft,side).map(p=>p.id);
+        const old = first[LINEUP[side]];
+        first[LINEUP[side]] = old?.some(Boolean) ? old.map(id=>eligible.includes(id)?id:"") : sixSlots(eligible);
+      }
+    }
+    if (isNew) {
+      store.matches.push(draft);
+      store.current = draft.id;
+      page = "live";
+      selected = "";
+      statsSide = "home";
+      activeSet = -1;
+    }
+    if (selected&&!selected.startsWith("team-")&&!getPlayer(selected)) selected = "";
+    save();
+    render();
+    announce(isNew?"已创建训练":"已保存设置");
+    if (isNew||(addAway&&missingAwayLineup()&&canEdit())) setTimeout(lineupForm,0);
+  });
+}
+
+function options(players,selectedId,empty="请选择") {
+  return '<option value="">'+empty+'</option>'+players.map(p=>'<option value="'+esc(p.id)+'" '+
+    (selectedId===p.id?"selected":"")+'>'+esc(p.number+" "+p.name)+'</option>').join("");
+}
+
+function lineupForm() {
+  if (!canEdit()) return;
+  const [m,s] = [match(),set()];
+  const late = s.events.length>0;
+  if (late&&!missingAwayLineup(s,m)) return;
+  const sides = late?["away"]:SIDES;
+  const serveField = late?'<p class="hint full">补录红队开局站位。系统会按已有比分记录回放轮转和可匹配号码的换人。</p>':
+    '<label class="full">先发球队<select name="first">'+SIDES.map(side=>'<option value="'+side+'" '+
+      (s.first===side?"selected":"")+'>'+esc(m[side])+'</option>').join("")+'</select></label>';
+  const fields = sides.map(side=>{
+    const players = eligiblePlayers(m,side);
+    const pref = side==="home"?"p":"r";
+    const saved = s[LINEUP[side]];
+    const lineup = saved?.some(Boolean)?saved:sixSlots(players.map(p=>p.id));
+    return '<fieldset class="lineup-fields '+side+'"><legend>'+esc(m[side])+'</legend>'+
+      [1,2,3,4,5,6].map(n=>'<label>'+n+' 号位<select name="'+pref+n+'">'+
+        options(players,lineup[n-1],"空位")+'</select></label>').join("")+'</fieldset>';
+  }).join("");
+  form(late?"补录红队首发":"本局首发 / 发球",serveField+fields,"保存",data=>{
+    const proposed = {};
+    for (const side of sides) {
+      const pref = side==="home"?"p":"r";
+      const lineup = Array.from({length:6},(_,i)=>String(data.get(pref+(i+1))||""));
+      const filled = lineup.filter(Boolean);
+      if (new Set(filled).size!==filled.length) return m[side]+"的同一球员只能出现在一个首发位置。";
+      proposed[LINEUP[side]] = lineup;
+    }
+    Object.assign(s,proposed);
+    if (!late) s.first = data.get("first");
+    save();
+    render();
+    announce("已保存首发");
+  });
+}
+
+function interrupt() {
+  if (!canEdit()) return;
+  const m = match();
+  show("暂停 / 换人",'<div class="form-grid">'+SIDES.map(side=>button("timeout-"+side,esc(m[side])+" 暂停")).join("")+
+    SIDES.map(side=>button(side+"-sub",esc(m[side])+" 换人 / 自由人替换")).join("")+
+    '</div><div class="dialog-actions">'+button("dialog-cancel","关闭")+'</div>');
+}
+
+function substitution(side) {
+  const m = match();
+  const players = rosterOf(m,side);
+  if (side==="away"&&!players.length) {
+    form(m.away+"换人",input("下场号码","out","","text","inputmode=numeric pattern=[0-9]{1,3} required")+
+      input("上场号码","in","","text","inputmode=numeric pattern=[0-9]{1,3} required"),"记换人",data=>{
+      if (Number(data.get("out"))===Number(data.get("in"))) return "上下场号码不能相同。";
+      record({type:"oppSub",outNumber:data.get("out"),inNumber:data.get("in")});
+    });
+    return;
+  }
+  const lineup = project(set()).lineups[side];
+  const active = players.filter(p=>lineup.includes(p.id));
+  const bench = players.filter(p=>!lineup.includes(p.id));
+  if (!active.length||!bench.length) {
+    show(m[side]+"换人",'<p class="hint">记录换人需要场上球员和替补。</p><div class="dialog-actions">'+
+      button("dialog-cancel","关闭")+'</div>');
+    return;
+  }
+  form(m[side]+"换人",'<label>下场<select name="out" required>'+options(active,"")+'</select></label>'+
+    '<label>上场<select name="in" required>'+options(bench,"")+'</select></label>',"记换人",data=>{
+    const out = data.get("out"), player = data.get("in");
+    swapPlayers(side,out,player);
+  });
+}
+
+function swapPlayers(side,out,player) {
+  if (!canEdit()) return;
+  const m = match();
+  const lineup = project(set()).lineups[side];
+  const incoming = rosterOf(m,side).find(p=>p.id===player);
+  if (!incoming||!lineup.includes(out)||lineup.includes(player)) return;
+  const libero = getPlayer(out)?.role==="自由人"||incoming.role==="自由人";
+  selected = player;
+  focusTarget = "p-"+player;
+  record({type:"sub",side,out,player,libero});
+}
+
+function closeSet() {
+  const p = project(set());
+  if (!canEdit()||(match().mode==="standard"&&!p.ready)) return;
+  const help = p.ready?"":p.score.home===p.score.away?"比分相同，本局不会计入大比分。":"尚未达到本局目标分，将按当前比分结束。";
+  show("结束第 "+(index()+1)+" 局",'<p>当前比分 '+p.score.home+'–'+p.score.away+'</p><p class="hint">'+help+
+    '</p><div class="dialog-actions">'+button("dialog-cancel","继续记录")+button("confirm-close","确认结束","primary")+'</div>');
+}
+
+function nextSet() {
+  const m = match();
+  const wins = tallySets(m);
+  if (readOnly||index()!==m.sets.length-1||!set().closed||(m.mode==="standard"&&Math.max(wins.home,wins.away)>=3)) return;
+  const previous = set();
+  const fifth = m.mode==="standard"&&m.sets.length===4;
+  m.sets.push(makeSet(previous.first==="home"?"away":"home",fifth?15:m.target,previous.lineup,previous.awayLineup));
+  selected = "";
+  activeSet = -1;
+  save();
+  render();
+  lineupForm();
+}
+
+function updateNotes() {
+  form("统计分析",'<label class="full">本局备注<textarea name="notes" rows="6" maxlength="6000">'+esc(set().notes)+
+    '</textarea></label>',"保存备注",data=>{
+      set().notes = String(data.get("notes")||"").trim();
+      save();
+      render();
+      announce("已保存本局备注");
+    });
+}
+
+function csvValue(value) {
+  let cell = String(value??"");
+  if (typeof value==="string"&&/^[\s]*[=+@-]/.test(cell)) cell = "'"+cell;
+  return '"'+cell.replace(/"/g,'""')+'"';
+}
+
+function exportCsv() {
+  const m = match(), s = set(), p = project(s);
+  const {rows,counts,summary,pointCols} = statistics(s);
+  const data = [
+    ["训练",m.title],["日期",m.date,"时间",m.time],["统计队伍",m[statsSide],"对方",m[opposite(statsSide)]],
+    ["局次",index()+1,"统计队伍比分",p.score[statsSide],"对方比分",p.score[opposite(statsSide)]],[],
+    ["得失分统计"],["号码","姓名",...pointCols.map(c=>c.label)],
+    ...rows.map(id=>[getPlayer(id)?.number||"",getPlayer(id)?.name||"球队／未归属",...pointCols.map(c=>counts[id][c.id+"/"+c.zone]||0)]),
+    [],["一传"],["号码","姓名",...passCols.map(c=>c.label)],
+    ...rows.map(id=>[getPlayer(id)?.number||"",getPlayer(id)?.name||"球队／未归属",...passCols.map(c=>counts[id][c.id+"/0"]||0)]),
+    [],["自得",summary.selfPoints,"对失",summary.oppErrors,"自失",summary.selfErrors,"对得",summary.oppPoints],
+    ["本方待补",summary.pendingHome,"对方待补",summary.pendingAway],["备注",s.notes],
+    ...(p.log.some(e=>e.type==="trajectory")?[["轨迹坐标","场内左上角为 (0,0)，X 向右，Y 向下，单位为米"]]:[]),
+    [],["逐球记录"],["序号","当时比分","事件","归属","击球 X (m)","击球 Y (m)","落点 X (m)","落点 Y (m)","落点区域"],
+    ...p.log.map((e,i)=>[i+1,e.score,...eventText(e),e.hit?.x,e.hit?.y,e.land?.x,e.land?.y,e.land?landingStatus(e.land):""])
+  ];
+  const filename = (m.title+"-"+m[statsSide]).replace(/[\\/:*?"<>|]/g,"_")+"-第"+(index()+1)+"局.csv";
+  const content = "\ufeff"+data.map(row=>row.map(csvValue).join(",")).join("\r\n");
+  if (native) {
+    native.postMessage({type:"export",filename,text:content});
+  } else {
+    const url = URL.createObjectURL(new Blob([content],{type:"text/csv;charset=utf-8"}));
+    const link = Object.assign(document.createElement("a"),{href:url,download:filename});
+    link.click();
+    setTimeout(()=>URL.revokeObjectURL(url),1000);
+  }
+}
+
+function amendPoint(i) {
+  if (readOnly) return;
+  const event = set().events[i];
+  if (event?.type!=="point"||event.code||event.reception) return;
+  const m = match();
+  const fields = '<label class="full">按哪队视角补记<select name="team">'+SIDES.map(side=>'<option value="'+side+'" '+
+    (side===selectedSide()?"selected":"")+'>'+esc(m[side])+'</option>').join("")+'</select></label>'+
+    '<label>原因<select name="code" required></select></label><label>球员<select name="player"></select></label>'+
+    '<label>号位（适用于分号位的动作）<select name="zone"><option value="">请选择</option>'+
+    ZONES.map(n=>'<option value="'+n+'">'+n+' 号位</option>').join("")+'</select></label>';
+  const items = team => event.side===team?liveWins:liveLosses;
+  form("补记得分原因",fields,"补记",data=>{
+    const team = data.get("team"), code = data.get("code"), player = data.get("player"), zone = Number(data.get("zone"));
+    const zoned = items(team).find(item=>item[0]===code)[2];
+    if (zoned&&!ZONES.includes(zone)) return "请选择 2、3 或 4 号位。";
+    set().events[i] = {...event,code,player,team,zone:zoned?zone:0};
+    save();
+    render();
+    announce("已补记原因，比分保持原样");
+  });
+  const controls = $("active-form").elements;
+  const update = () => {
+    const team = controls.team.value;
+    controls.code.innerHTML = items(team).map(([id,name])=>'<option value="'+id+'">'+name+'</option>').join("");
+    controls.player.innerHTML = options(rosterOf(m,team),"","球队／未归属");
+  };
+  controls.team.addEventListener("change",update);
+  update();
+}
+
+function assignCounterpart(i) {
+  if (readOnly) return;
+  const event = set().events[i];
+  if (!event) return;
+  const peer = pairedStat(event);
+  if (!peer) return;
+  const m = match();
+  const changeZone = canSetPairedZone(event,peer);
+  const zoneOptions = changeZone?'<label>号位<select name="zone"><option value="0">未记</option>'+
+    ZONES.map(zone=>'<option value="'+zone+'" '+(peer.zone===zone?"selected":"")+'>'+zone+' 号位</option>').join("")+
+    '</select></label>':"";
+  form(m[peer.team]+" · "+pairedLabel(peer.code),
+    '<label>球员<select name="player">'+options(rosterOf(m,peer.team),peer.player,"球队／未归属")+'</select></label>'+
+    zoneOptions,"保存",data=>{
+      set().events[i] = {...event,peerPlayer:data.get("player"),peerZone:changeZone?Number(data.get("zone")):0};
+      save();
+      render();
+      announce("已补对侧归属");
+    });
+}
+
+document.addEventListener("click",e=>{
+  const map = e.target.closest("#court-map");
+  if (map) {
+    selectCourtPoint(map,e);
+    return;
+  }
+  const el = e.target.closest("button");
+  if (!el||el.disabled||!store) return;
+  if (!el.classList.contains("player")||e.detail===0) recentPlayerTap = null;
+  if (el.dataset.nav) {
+    traceDraft = null;
+    page = el.dataset.nav;
+    if (page==="stats"&&selected) statsSide = selectedSide();
+    render();
+    return;
+  }
+  if (el.dataset.statsSide) {
+    statsSide = el.dataset.statsSide;
+    render();
+    return;
+  }
+  if (el.dataset.set!==undefined) {
+    traceDraft = null;
+    activeSet = Number(el.dataset.set);
+    selected = "";
+    render();
+    return;
+  }
+  if (el.dataset.open) {
+    store.current = el.dataset.open;
+    statsSide = "home";
+    activeSet = -1;
+    selected = "";
+    page = "live";
+    save();
+    render();
+    return;
+  }
+  if (el.dataset.player) {
+    const player = el.dataset.player;
+    const now = performance.now();
+    const doubleTap = el.classList.contains("player")&&e.detail>0&&recentPlayerTap?.player===player&&now-recentPlayerTap.time<=420;
+    if (doubleTap) {
+      recentPlayerTap = null;
+      selected = player;
+      focusTarget = el.dataset.focus;
+      render();
+      openCourt(player);
+      return;
+    }
+    if (el.classList.contains("player")&&e.detail>0) recentPlayerTap = {player,time:now};
+    selected = selected===player?"":player;
+    focusTarget = el.dataset.focus||"p-team";
+    render();
+    return;
+  }
+  if (el.dataset.event) {
+    focusTarget = el.dataset.focus;
+    eventAction(el.dataset.event,undefined,Number(el.dataset.zone||0));
+    return;
+  }
+  if (el.dataset.amend!==undefined) {amendPoint(Number(el.dataset.amend));return;}
+  if (el.dataset.peer!==undefined) {assignCounterpart(Number(el.dataset.peer));return;}
+  switch (el.dataset.act) {
+    case "new": setup(true); break;
+    case "open-court": openCourt(); break;
+    case "settings": setup(false); break;
+    case "dialog-cancel": $("dialog").close(); break;
+    case "undo": undo(); break;
+    case "lineup": lineupForm(); break;
+    case "toggle-other":
+      showOtherActions = !showOtherActions;
+      focusTarget = "other-actions-toggle";
+      render();
+      break;
+    case "interrupt": interrupt(); break;
+    case "timeout-home":
+    case "timeout-away":
+      $("dialog").close();
+      record({type:"timeout",side:el.dataset.act.slice(8)});
+      break;
+    case "home-sub": substitution("home"); break;
+    case "away-sub": substitution("away"); break;
+    case "quick-home":
+    case "quick-away": record({type:"point",side:el.dataset.act.slice(6),code:"",player:""}); break;
+    case "close-set": closeSet(); break;
+    case "confirm-close":
+      traceDraft = null;
+      set().closed = true;
+      $("dialog").close();
+      save();
+      render();
+      announce("本局已结束");
+      break;
+    case "reopen":
+      set().closed = false;
+      save();
+      render();
+      announce("已重新打开本局");
+      break;
+    case "next": nextSet(); break;
+    case "notes": updateNotes(); break;
+    case "export": exportCsv(); break;
+    case "print": native?native.postMessage({type:"print"}):window.print(); break;
+  }
+});
+
+function undo() {
+  if (!canEdit()) return;
+  if (!set().events.length) return;
+  const e = set().events.pop();
+  save();
+  render();
+  announce("已撤销 "+eventText(e)[0]);
+}
+
+document.addEventListener("keydown",e=>{
+  if (e.key.toLowerCase()==="z"&&(e.metaKey||e.ctrlKey)&&!e.shiftKey&&page==="live"&&!$("dialog").open) {
+    e.preventDefault();
+    undo();
+  }
+});
+
+document.addEventListener("pointerdown",e=>{
+  if (e.button!==0||!e.isPrimary) return;
+  suppressClick = false;
+  const card = e.target.closest('[data-drag="true"]');
+  if (!card) return;
+  const box = card.getBoundingClientRect();
+  drag = {
+    card,pointer:e.pointerId,x:e.clientX,y:e.clientY,offsetX:e.clientX-box.left,offsetY:e.clientY-box.top,
+    width:box.width,ghost:null,target:null
+  };
+});
+
+function dropTarget(dragState,x,y) {
+  const hit = document.elementFromPoint(x,y)?.closest("[data-event]:enabled,.player[data-drag=true]:enabled");
+  if (!hit||hit===dragState.card) return null;
+  if (hit.dataset.event) return hit;
+  const from = dragState.card.dataset;
+  const to = hit.dataset;
+  return from.slot!==to.slot&&selectedSide(from.player)===selectedSide(to.player)?hit:null;
+}
+
+function moveDrag(e) {
+  if (!drag||drag.pointer!==e.pointerId) return;
+  if (!drag.ghost) {
+    if (Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<5) return;
+    recentPlayerTap = null;
+    const ghost = drag.card.cloneNode(true);
+    ghost.removeAttribute("data-player");
+    ghost.removeAttribute("data-focus");
+    ghost.removeAttribute("data-drag");
+    ghost.tabIndex = -1;
+    ghost.setAttribute("aria-hidden","true");
+    const side = selectedSide(drag.card.dataset.player);
+    ghost.classList.add("drag-card","team-"+side);
+    ghost.style.width = drag.width+"px";
+    document.body.append(ghost);
+    drag.ghost = ghost;
+    drag.card.classList.add("drag-source");
+    drag.card.setPointerCapture(e.pointerId);
+  }
+  drag.ghost.style.transform = "translate3d("+(e.clientX-drag.offsetX)+"px,"+(e.clientY-drag.offsetY)+"px,0)";
+  const target = dropTarget(drag,e.clientX,e.clientY);
+  if (target!==drag.target) {
+    drag.target?.classList.remove("hover-target");
+    target?.classList.add("hover-target");
+    drag.target = target;
+  }
+}
+
+function finishDrag(e,apply) {
+  if (!drag||(e?.pointerId!==undefined&&e.pointerId!==drag.pointer)) return;
+  const current = drag;
+  drag = null;
+  if (!current.ghost) return;
+  const target = apply?dropTarget(current,e.clientX,e.clientY):null;
+  const player = current.card.dataset.player;
+  current.target?.classList.remove("hover-target");
+  current.card.classList.remove("drag-source");
+  current.ghost.remove();
+  suppressClick = true;
+  if (!target) return;
+  if (target.dataset.event) {
+    eventAction(target.dataset.event,player,Number(target.dataset.zone||0));
+  } else {
+    const other = target.dataset.player;
+    const [out,incoming] = current.card.dataset.slot==="court"?[player,other]:[other,player];
+    swapPlayers(selectedSide(player),out,incoming);
+  }
+}
+
+document.addEventListener("pointermove",moveDrag);
+document.addEventListener("pointerup",e=>finishDrag(e,true));
+document.addEventListener("pointercancel",e=>finishDrag(e,false));
+document.addEventListener("lostpointercapture",e=>{
+  if (e.target===drag?.card) finishDrag(e,false);
+});
+window.addEventListener("blur",()=>finishDrag(null,false));
+document.addEventListener("keydown",e=>{
+  if (e.key==="Escape"&&drag?.ghost) {
+    e.preventDefault();
+    finishDrag(null,false);
+  }
+});
+$("dialog").addEventListener("click",e=>{
+  const dialog = e.currentTarget;
+  if (dialog.classList.contains("map-dialog")&&(e.target===dialog||e.target.classList.contains("court-stage"))) {
+    dialog.close();
+  }
+});
+$("dialog").addEventListener("close",()=>{
+  if (!$("dialog").open) traceDraft = null;
+});
+document.addEventListener("click",e=>{
+  if (!suppressClick||e.detail===0) return;
+  suppressClick = false;
+  e.preventDefault();
+  e.stopImmediatePropagation();
+},true);
+
+if (native) {
+  window.volleyballBoot = boot;
+  native.postMessage({type:"load"});
+} else {
+  try {
+    boot(JSON.parse(localStorage.getItem(storageKey)));
+  } catch {
+    boot(null,true);
+  }
+}
+
+</script>
+</body>
+</html>
