@@ -393,6 +393,36 @@ dialog::backdrop {background:#1d2a3a65}
   .passing-live .team-panel .score-value button {min-width:20px;padding:2px;font-size:10px}
 }
 
+@media (orientation:landscape) {
+  html:has(body.passing-live,body.training-stats) {overflow:hidden;overscroll-behavior:none}
+  body:is(.passing-live,.training-stats) {height:100dvh;display:grid;grid-template-rows:auto minmax(0,1fr);overflow:hidden}
+  body:is(.passing-live,.training-stats)>main {width:100%;min-height:0;margin:0 auto;overflow:clip}
+  body.passing-live>main {padding-bottom:2px}
+  body.training-stats .statusbar:not(.storage-error) {
+    position:absolute;width:1px;height:1px;padding:0;margin:-1px;border:0;clip-path:inset(50%);overflow:hidden;white-space:nowrap;
+  }
+  body:is(.passing-live,.training-stats) .statusbar.storage-error {position:fixed;right:8px;bottom:8px;z-index:10}
+}
+.training-results {min-width:0;display:grid;gap:6px;align-content:start}
+.training-stat-tools,.training-stat-tabs,.training-pager {display:flex;align-items:center;gap:4px}
+.training-stat-tools {justify-content:space-between}
+.training-stat-tools button {min-height:37px;padding:3px 9px;font-size:13px}
+.training-stat-tabs button[aria-pressed=true] {background:var(--blueWash);color:var(--blue);border-color:var(--blue)}
+.training-pager span {min-width:3.4em;text-align:center;font-size:12px;font-variant-numeric:tabular-nums}
+.training-stat-table {min-width:0;overflow-x:auto;overflow-y:hidden;background:white;border:1px solid var(--line);border-radius:7px}
+.training-stat-table table {min-width:520px;table-layout:fixed}
+.training-stat-table :is(th,td) {height:27px;padding:2px 1px;font-size:clamp(11px,1.5vw,14px);overflow:hidden;text-overflow:ellipsis}
+.training-stat-table thead tr:first-child th:first-child,.training-stat-table tbody th {
+  width:clamp(78px,15vw,160px);padding-inline:5px;
+}
+.bench-controls {display:flex;justify-content:space-between;margin-top:2px}
+.bench-controls button {min-width:28px;min-height:20px;padding:0 4px;line-height:1;font-size:15px}
+@media (orientation:landscape) and (max-height:540px) and (max-width:1080px) {
+  .passing-side:has(.bench-controls) .player {
+    min-height:clamp(27px,calc((100dvh - 286px - env(safe-area-inset-top) - env(safe-area-inset-bottom)) / 4),39px);
+  }
+}
+
 </style>
 
 </head>
@@ -458,6 +488,8 @@ const standalone = () => navigator.standalone || matchMedia("(display-mode: stan
   matchMedia("(display-mode: fullscreen)").matches;
 let store, page = "live", activeSet = -1, selected = "", noticeTimer, storageWarning = "", readOnly = false;
 let focusTarget = "", statsSide = "home", drag = null, suppressClick = false, showOtherActions = false;
+let trainingGroup = "win", trainingPage = 0;
+const benchPages = {home:0,away:0};
 let traceDraft = null, recentPlayerTap = null, passDraft = [], cancelledPass = null, passResult = null;
 
 function makeSet(first, target, lineup, awayLineup) {
@@ -642,12 +674,14 @@ function updateSaveStatus() {
 
 function render() {
   const m = match();
+  const trainingStats = webTraining&&page==="stats";
   if (webTraining) {
     $("nav").innerHTML = page==="live"
       ? '<button data-nav="stats">统计</button>'+button("manage-teams","队伍管理","",!canEdit())+
         (passingView?"":button("undo","撤销","",!canEdit()||!set().events.length))+button("training-menu","更多")
       : '<button data-nav="live">'+(passingView?"返回传球":"返回记分")+'</button>';
-    $("top-actions").innerHTML = standalone()&&!fullscreenElement()?"":button("fullscreen",fullscreenElement()?"退出全屏":"全屏");
+    const fullscreen = standalone()&&!fullscreenElement()?"":button("fullscreen",fullscreenElement()?"退出全屏":"全屏");
+    $("top-actions").innerHTML = (trainingStats?button("export","导出 CSV","primary"):"")+fullscreen;
   } else {
     $("nav").innerHTML = [["live","现场记录"],["stats","技术统计"],["archive","本机记录"]].map(([key,label]) =>
       '<button data-nav="'+key+'" '+(page===key?'class="current" aria-current="page"':'')+'>'+label+'</button>').join("");
@@ -655,8 +689,10 @@ function render() {
   }
   document.body.classList.toggle("live-page",page==="live");
   document.body.classList.toggle("passing-live",passingView&&page==="live");
+  document.body.classList.toggle("training-stats",trainingStats);
   updateSaveStatus();
-  $("main").innerHTML = page==="archive" ? archive(m) : page==="stats" ? review(m) : passingView?passingPage(m):live(m);
+  $("main").innerHTML = page==="archive"?archive(m):trainingStats?trainingReview(m):page==="stats"?review(m):
+    passingView?passingPage(m):live(m);
   const order = document.querySelector(".pass-order");
   if (order) order.scrollLeft = order.scrollWidth;
   if (focusTarget) {
@@ -697,16 +733,7 @@ function scoreboard(m,stats) {
 }
 
 function header(m,stats) {
-  if (webTraining) {
-    if (!stats) return scoreboard(m,false);
-    const sessions = m.sets.length>1?'<div class="set-tabs" aria-label="选择比分段">'+m.sets.map((s,i)=>{
-      const {score} = project(s,m);
-      return '<button data-set="'+i+'" '+(i===index()?'aria-current="true"':'')+'>'+score.home+'–'+score.away+'</button>';
-    }).join("")+'</div>':"";
-    const sides = SIDES.map(side=>'<button data-stats-side="'+side+'" class="team-tab '+side+'" aria-pressed="'+
-      (statsSide===side)+'">'+esc(m[side])+'</button>').join("");
-    return scoreboard(m,true)+'<div class="score-tools">'+sessions+'<div class="mini-actions">'+sides+button("export","导出 CSV")+'</div></div>';
-  }
+  if (webTraining) return scoreboard(m,false);
   const mode = m.mode==="standard"?"五局三胜":"自由训练";
   const meta = stats?'<small>'+esc([m.date,m.time,mode].filter(Boolean).join(" · "))+'</small>':"";
   return '<div class="matchbar"><div><h1>'+esc(m.title)+'</h1>'+meta+'</div><div class="row">'+(stats ? button("export","导出 CSV","primary")+button("print","打印 / PDF") :
@@ -1054,6 +1081,14 @@ function teamPanel(m,side,p,writing) {
   const lineup = p.lineups[side];
   const bench = p.rosters[side].filter(player=>!lineup.includes(player.id));
   const cards = numbers => numbers.map(n=>playerCard(lineup[n-1],true,writing,side,n-1)).join("");
+  const benchPageCount = Math.ceil(bench.length/2);
+  const benchPage = Math.min(benchPages[side],Math.max(0,benchPageCount-1));
+  if (passingView) benchPages[side] = benchPage;
+  const displayedBench = passingView?bench.slice(benchPage*2,benchPage*2+2):bench;
+  const benchControls = passingView&&benchPageCount>1?'<div class="bench-controls">'+[[-1,"‹"],[1,"›"]].map(([delta,label])=>
+    '<button type="button" data-bench-side="'+side+'" data-bench-step="'+delta+'" aria-label="'+esc(m[side])+
+    (delta<0?"上一组替补":"下一组替补")+'" '+(benchPage+delta<0||benchPage+delta>=benchPageCount?"disabled":"")+'>'+label+'</button>'
+  ).join("")+'</div>':"";
   const transferTarget = webTraining&&writing&&canTransfer(m)?' data-transfer-side="'+side+'"':"";
   const key = "team-"+side;
   const header = passingView?scoreValue(m,side,p.score[side],writing,false,canEdit()):
@@ -1063,8 +1098,8 @@ function teamPanel(m,side,p,writing) {
     '<div class="panel-body">'+(passingView?"":"<h3>场上</h3>")+'<div class="court" aria-label="场上">'+
     '<div class="zone-row">'+cards([4,3,2])+'</div><div class="zone-row">'+cards([5,6,1])+'</div></div>'+
     (passingView?"":"<h3>替补</h3>")+'<div class="bench" aria-label="替补">'+
-    (bench.map(player=>playerCard(player.id,false,writing,side)).join("")||(passingView?"":"<small>无替补</small>"))+
-    '</div>'+(!p.rosters[side].length&&writing?button(webTraining?"manage-teams":"settings","录入名单","add-roster"):"")+'</div></section>';
+    (displayedBench.map(player=>playerCard(player.id,false,writing,side)).join("")||(passingView?"":"<small>无替补</small>"))+
+    '</div>'+benchControls+(!p.rosters[side].length&&writing?button(webTraining?"manage-teams":"settings","录入名单","add-roster"):"")+'</div></section>';
 }
 
 function playerCard(id,inCourt,enabled,side,slot) {
@@ -1107,6 +1142,13 @@ function canSetPairedZone(e,peer) {
   return zonedCodes.has(peer.code)&&e.code!=="kill"&&e.code!=="oppKill";
 }
 
+function rallyResultLabel(e) {
+  if (e.code==="attackError"&&e.land) {
+    return landingStatus(e.land)==="界外"?"出界失误":"本方落地失误";
+  }
+  return e.type==="trajectory"?"击球轨迹":"传球记录";
+}
+
 function eventText(e) {
   if (e.contacts?.length) {
     const score = e.type==="point"?" · "+match()[e.side]+" +1":"";
@@ -1115,11 +1157,7 @@ function eventText(e) {
     const crossings = e.crossings?.map(crossing=>"第 "+crossing.after+" 次触球后 "+pointDescription(crossing.point))||[];
     const detail = contacts.join(" → ")+(crossings.length?" · 过网 "+crossings.join(" / "):"")+
       (e.land?" · 落点 "+pointDescription(e.land):"");
-    let label = "传球记录";
-    if (e.code==="attackError"&&e.land) {
-      label = landingStatus(e.land)==="界外"?"出界失误":"本方落地失误";
-    }
-    return [label+score,detail];
+    return [rallyResultLabel(e)+score,detail];
   }
   if (e.type==="score-adjustment") return ["比分调整",match()[e.side]+" −1"];
   if (e.type==="swap-position") return ["交换站位",playerName(e.player)+" ↔ "+playerName(e.out)];
@@ -1239,28 +1277,38 @@ function statColumns(items,counts={}) {
 }
 const passCols = statColumns(PASS).flatMap(group=>group.columns);
 
-function statistics(s) {
-  const rows = [...project(s).rosterHistory[statsSide].map(p=>p.id),""];
+function statistics(source,side=statsSide) {
+  const sessions = Array.isArray(source)?source:[source];
+  const sides = side?[side]:SIDES;
+  const players = sessions.flatMap(s=>{
+    const {rosterHistory} = project(s);
+    return sides.flatMap(key=>rosterHistory[key]);
+  });
+  const rows = [...new Set(players.map(player=>player.id))];
+  if (side) rows.push("");
+  else rows.sort((a,b)=>Number(getPlayer(a).number)-Number(getPlayer(b).number)||getPlayer(a).name.localeCompare(getPlayer(b).name,"zh"));
   const counts = Object.fromEntries(rows.map(id=>[id,{}]));
   const summary = {selfPoints:0,oppErrors:0,selfErrors:0,oppPoints:0,pendingHome:0,pendingAway:0};
   const add = (id,code,zone) => {
     const row = counts[id] || counts[""];
+    if (!row) return;
     const key = code+"/"+(zone||0);
     row[key] = (row[key]||0)+1;
   };
-  for (const e of s.events) {
+  for (const e of sessions.flatMap(s=>s.events)) {
     const owner = e.team || "home";
     for (const touch of e.contacts||[]) {
-      if (touch.reception&&(touch.side||owner)===statsSide) add(touch.player,touch.reception,0);
+      if (touch.reception&&(!side||(touch.side||owner)===side)) add(touch.player,touch.reception,0);
     }
-    if (owner===statsSide) {
+    if (!side||owner===side) {
       if ((e.type==="pass"||e.type==="point")&&e.code) add(e.player,e.code,e.zone);
       if (e.type==="point"&&e.reception) add(e.player,e.reception,0);
     }
     if (e.type!=="point") continue;
     const peer = pairedStat(e);
-    if (peer?.team===statsSide) add(peer.player,peer.code,peer.zone);
-    const won = e.side===statsSide;
+    if (peer&&(!side||peer.team===side)) add(peer.player,peer.code,peer.zone);
+    if (!side) continue;
+    const won = e.side===side;
     if (!e.code&&!e.reception) {
       summary[won?"pendingHome":"pendingAway"]++;
       continue;
@@ -1274,26 +1322,59 @@ function statistics(s) {
   return {rows,counts,summary,winGroups,lossGroups,pointCols};
 }
 
-function tableBody(rows,counts,cols) {
+function groupedStatHeaders(groups) {
+  return groups.map(({label,columns})=>'<th scope="'+(columns.length>1?'colgroup" colspan="'+columns.length:
+    'col" rowspan="2')+'">'+label+'</th>').join("");
+}
+
+function statZoneHeaders(groups) {
+  return groups.filter(group=>group.columns.length>1).flatMap(group=>group.columns)
+    .map(c=>'<th scope="col">'+(c.zone||"未记")+'</th>').join("");
+}
+
+function tableBody(rows,counts,cols,total=true) {
   const cells = values => values.map(v => '<td class="'+(v?"":"zero")+'">'+v+'</td>').join("");
   const count = (id,c) => counts[id][c.id+"/"+c.zone]||0;
   return '<tbody>'+rows.map(id => '<tr><th scope="row">'+esc(playerName(id))+'</th>'+
-    cells(cols.map(c=>count(id,c)))+'</tr>').join("")+'</tbody><tfoot><tr><th scope="row">合计</th>'+
-    cells(cols.map(c=>rows.reduce((n,id)=>n+count(id,c),0)))+'</tr></tfoot>';
+    cells(cols.map(c=>count(id,c)))+'</tr>').join("")+'</tbody>'+
+    (total?'<tfoot><tr><th scope="row">合计</th>'+cells(cols.map(c=>rows.reduce((n,id)=>n+count(id,c),0)))+'</tr></tfoot>':"");
+}
+
+function trainingReview(m) {
+  const {rows,counts,winGroups,lossGroups} = statistics(m.sets,null);
+  const groups = trainingGroup==="win"?winGroups:lossGroups;
+  const pass = trainingGroup==="pass";
+  const columns = pass?passCols:groups.flatMap(group=>group.columns);
+  const tabs = [["win","得分"],["loss","失分"],["pass","一传"]].map(([key,label])=>
+    '<button type="button" data-training-group="'+key+'" data-focus="training-'+key+
+    '" aria-pressed="'+(trainingGroup===key)+'">'+label+'</button>').join("");
+  const main = $("main"), style = getComputedStyle(main);
+  const contentHeight = main.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+  const rowsPerPage = Math.max(1,Math.floor((contentHeight-(pass?78:106))/29));
+  const pageCount = Math.max(1,Math.ceil(rows.length/rowsPerPage));
+  trainingPage = Math.min(trainingPage,pageCount-1);
+  const shown = rows.slice(trainingPage*rowsPerPage,(trainingPage+1)*rowsPerPage);
+  const pager = '<div class="training-pager" aria-label="球员分页">'+
+    button("training-prev","上一页","",trainingPage===0)+
+    '<span aria-live="polite">'+(trainingPage+1)+' / '+pageCount+'</span>'+
+    button("training-next","下一页","",trainingPage===pageCount-1)+'</div>';
+  const tableHead = pass?'<tr><th scope="col">球员</th>'+
+    passCols.map(c=>'<th scope="col">'+c.label+'</th>').join("")+'</tr>':
+    '<tr><th scope="col" rowspan="2">球员</th>'+groupedStatHeaders(groups)+'</tr><tr>'+statZoneHeaders(groups)+'</tr>';
+  return '<section class="training-results" aria-label="球员统计">'+
+    '<div class="training-stat-tools"><div class="training-stat-tabs" aria-label="统计类别">'+tabs+'</div>'+pager+'</div>'+
+    (shown.length?'<div class="training-stat-table"><table><thead>'+tableHead+'</thead>'+
+      tableBody(shown,counts,columns,false)+'</table></div>':'<p class="empty">暂无球员数据</p>')+'</section>';
 }
 
 function review(m) {
   const s = set();
   const {rows,counts,summary,winGroups,lossGroups,pointCols} = statistics(s);
-  const grouped = groups => groups.map(({label,columns})=>'<th scope="col" '+
-    (columns.length>1?'colspan="'+columns.length+'"':'rowspan="2"')+'>'+label+'</th>').join("");
-  const zones = groups => groups.filter(group=>group.columns.length>1).flatMap(group=>group.columns)
-    .map(c=>'<th scope="col">'+(c.zone||"未记")+'</th>').join("");
   const winWidth = winGroups.reduce((n,group)=>n+group.columns.length,0);
   const points = '<section class="panel"><div class="panel-head"><h2>'+esc(m[statsSide])+' · 得失分统计</h2><small>双向统计 · 归属不明时记球队</small></div><div class="table-scroll"><table>'+
     '<thead><tr><th rowspan="3" scope="col">姓名</th><th class="win" scope="colgroup" colspan="'+winWidth+
     '">得分</th><th class="loss" scope="colgroup" colspan="'+(pointCols.length-winWidth)+'">失分</th></tr><tr>'+
-    grouped(winGroups)+grouped(lossGroups)+'</tr><tr>'+zones(winGroups)+zones(lossGroups)+'</tr></thead>'+tableBody(rows,counts,pointCols)+'</table></div></section>';
+    groupedStatHeaders(winGroups)+groupedStatHeaders(lossGroups)+'</tr><tr>'+statZoneHeaders(winGroups)+statZoneHeaders(lossGroups)+'</tr></thead>'+tableBody(rows,counts,pointCols)+'</table></div></section>';
   const pass = '<section class="panel"><div class="panel-head"><h2>一传</h2></div><div class="table-scroll"><table><thead><tr>'+
     '<th scope="col">姓名</th>'+PASS.map(([,label])=>'<th scope="col">'+label+'</th>').join("")+
     '</tr></thead>'+tableBody(rows,counts,passCols)+'</table></div></section>';
@@ -1645,8 +1726,34 @@ function csvValue(value) {
   return '"'+cell.replace(/"/g,'""')+'"';
 }
 
+function trainingCsv(m) {
+  const {rows,counts,pointCols} = statistics(m.sets,null);
+  const columns = [...pointCols,...passCols];
+  const events = m.sets.flatMap(s=>s.events).filter(e=>e.contacts?.length||(e.type==="trajectory"&&e.player));
+  const data = [["训练",m.title],["日期",m.date,"时间",m.time],[],
+    ["球员统计"],["号码","姓名",...pointCols.map(c=>c.label),...passCols.map(c=>"一传"+c.label)],
+    ...rows.map(id=>[getPlayer(id).number,getPlayer(id).name,...columns.map(c=>counts[id][c.id+"/"+c.zone]||0)])];
+  if (events.length) data.push([],["球员轨迹","场内左上角为 (0,0)，X 向右，Y 向下，单位为米"],
+    ["结果","球员次序","触球坐标 (m)","一传效果","击球 X (m)","击球 Y (m)","落点 X (m)","落点 Y (m)","落点区域","过网坐标 (m)"],
+    ...events.map(e=>[
+      rallyResultLabel(e),
+      e.contacts?.map(touch=>playerName(touch.player)).join(" → ")||playerName(e.player),
+      e.contacts?.map(touch=>pointDescription(touch.point)).join(" / "),
+      e.contacts?.filter(touch=>touch.reception).map(touch=>playerName(touch.player)+" 一传"+labelMap[touch.reception]).join(" / "),
+      e.hit?.x,e.hit?.y,e.land?.x,e.land?.y,
+      e.landZone?(e.landSide==="home"?"左":"右")+e.landZone+"区":e.land?landingStatus(e.land):"",
+      e.crossings?.map(crossing=>crossing.after+": "+pointDescription(crossing.point)).join(" / ")
+    ]));
+  return data;
+}
+
 function exportCsv() {
-  const m = match(), s = set(), p = project(s);
+  const m = match();
+  if (webTraining) {
+    downloadCsv(m.title+"-球员统计",trainingCsv(m));
+    return;
+  }
+  const s = set(), p = project(s);
   const {rows,counts,summary,pointCols} = statistics(s);
   const hasPassing = p.log.some(e=>e.contacts?.length);
   const passColumns = hasPassing?["传球次序","触球坐标 (m)","落区","过网坐标 (m)","一传效果"]:[];
@@ -1668,7 +1775,11 @@ function exportCsv() {
         e.crossings?.map(crossing=>crossing.after+": "+pointDescription(crossing.point)).join(" / "),
         e.contacts?.filter(touch=>touch.reception).map(touch=>playerName(touch.player)+" "+labelMap[touch.reception]).join(" / ")]:[])])
   ];
-  const filename = (m.title+"-"+m[statsSide]).replace(/[\\/:*?"<>|]/g,"_")+"-第"+(index()+1)+"局.csv";
+  downloadCsv(m.title+"-"+m[statsSide]+"-第"+(index()+1)+"局",data);
+}
+
+function downloadCsv(name,data) {
+  const filename = name.replace(/[\\/:*?"<>|]/g,"_")+".csv";
   const content = "\ufeff"+data.map(row=>row.map(csvValue).join(",")).join("\r\n");
   if (native) {
     native.postMessage({type:"export",filename,text:content});
@@ -1751,11 +1862,26 @@ document.addEventListener("click",e=>{
     render();
     return;
   }
+  if (el.dataset.trainingGroup) {
+    trainingGroup = el.dataset.trainingGroup;
+    trainingPage = 0;
+    focusTarget = el.dataset.focus;
+    render();
+    return;
+  }
+  if (el.dataset.benchStep) {
+    benchPages[el.dataset.benchSide] += Number(el.dataset.benchStep);
+    render();
+    return;
+  }
   if (el.dataset.nav) {
     traceDraft = null;
     page = el.dataset.nav;
     if (webTraining&&page==="live") activeSet = -1;
-    if (page==="stats"&&selected) statsSide = selectedSide();
+    if (page==="stats") {
+      trainingPage = 0;
+      if (!webTraining&&selected) statsSide = selectedSide();
+    }
     render();
     return;
   }
@@ -1879,6 +2005,8 @@ document.addEventListener("click",e=>{
       break;
     case "next": nextSet(); break;
     case "notes": updateNotes(); break;
+    case "training-prev": trainingPage--; render(); break;
+    case "training-next": trainingPage++; render(); break;
     case "export": exportCsv(); break;
     case "print": native?native.postMessage({type:"print"}):window.print(); break;
   }
@@ -2014,6 +2142,7 @@ document.addEventListener("click",e=>{
 },true);
 
 if (webTraining) {
+  window.addEventListener("resize",()=>{if(store&&page==="stats") render();});
   for (const event of ["fullscreenchange","webkitfullscreenchange"]) {
     document.addEventListener(event,()=>{if(store) render();});
   }
