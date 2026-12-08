@@ -332,18 +332,23 @@ dialog::backdrop {background:#1d2a3a65}
 .passing-live .team-panel .points {font-size:clamp(18px,2.65vw,40px)}
 .passing-live .team-panel .score-value button {min-width:24px;min-height:30px;padding:2px 3px;font-size:11px}
 .passing-center {min-width:0;display:grid;grid-template-columns:minmax(0,1fr);justify-items:center;gap:5px}
+.passing-court {
+  display:block;position:relative;isolation:isolate;overflow:hidden;aspect-ratio:21/12;
+  background:#e5ecee;border-radius:7px;user-select:none;
+}
 #passing-map {
-  position:relative;isolation:isolate;overflow:hidden;aspect-ratio:21/12;width:min(100%,calc((100dvh - 84px - env(safe-area-inset-top) - env(safe-area-inset-bottom)) * 1.75));
-  background:#e5ecee;border-radius:7px;touch-action:manipulation;user-select:none;
+  width:min(100%,calc((100dvh - 84px - env(safe-area-inset-top) - env(safe-area-inset-bottom)) * 1.75));
+  touch-action:manipulation;
 }
 #passing-map[data-write=true] {cursor:crosshair}
 .passing-zones {position:absolute;inset:12.5% 7.142857%;display:grid;grid-template-columns:2fr 1fr 1fr 2fr;grid-template-rows:repeat(3,minmax(0,1fr));padding:2px}
 .passing-zone,.passing-zone:disabled {
   min-width:0;min-height:0;padding:0;border:0;border-radius:0;background:transparent;color:#4f6061;font-size:clamp(13px,1.8vw,24px);opacity:1
 }
+.passing-zones span.passing-zone {display:grid;place-items:center}
 .passing-zone:nth-child(n+5) {border-top:1px dashed #758a8d}
-.passing-zone:not(:disabled):hover {background:#e9e4d9}
-.passing-zone:not(:disabled) {cursor:crosshair}
+button.passing-zone:not(:disabled):hover {background:#e9e4d9}
+button.passing-zone:not(:disabled) {cursor:crosshair}
 #passing-map .passing-outside {
   position:absolute;min-width:0;min-height:0;padding:0;border:0;border-radius:0;background:transparent;
 }
@@ -423,6 +428,29 @@ dialog::backdrop {background:#1d2a3a65}
   }
 }
 
+.training-track-gallery {
+  --gallery-height:min(560px,calc(100dvh - 101px - env(safe-area-inset-top) - env(safe-area-inset-bottom)));
+  --preview-height:calc((var(--gallery-height) - 6px) / 2 - 30px);
+  height:var(--gallery-height);display:grid;grid-template-columns:repeat(2,minmax(0,1fr));
+  grid-template-rows:repeat(2,minmax(0,1fr));gap:6px;
+}
+.training-track-card {
+  display:grid;grid-template-rows:minmax(0,1fr) auto;justify-items:center;align-items:center;
+  gap:3px;min-width:0;min-height:0;padding:3px 5px;
+}
+.training-track-card .passing-court {width:min(100%,calc(var(--preview-height) * 1.75))}
+.training-track-card .passing-zone {font-size:10px}
+.training-track-card .court-marker {width:15px;height:15px;font-size:8px;border-width:1px}
+.training-track-card .crossing-marker {width:7px;height:7px}
+.training-track-card .passing-arrows polyline {stroke-width:1.5}
+.track-caption {max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px}
+.training-track-dialog #detail-court {width:100%}
+@media (orientation:landscape) {
+  .web-training .training-track-dialog #detail-court {
+    width:min(100%,calc((100dvh - var(--court-top) - var(--court-bottom)) * 1.75));
+  }
+}
+
 </style>
 
 </head>
@@ -483,9 +511,6 @@ const storageKey = "volleyball-training-v1";
 const native = window.webkit?.messageHandlers?.volleyball;
 const webTraining = document.body.classList.contains("web-training");
 const passingView = webTraining&&new URLSearchParams(location.search).get("view")==="passing";
-const fullscreenElement = () => document.fullscreenElement || document.webkitFullscreenElement;
-const standalone = () => navigator.standalone || matchMedia("(display-mode: standalone)").matches ||
-  matchMedia("(display-mode: fullscreen)").matches;
 let store, page = "live", activeSet = -1, selected = "", noticeTimer, storageWarning = "", readOnly = false;
 let focusTarget = "", statsSide = "home", drag = null, suppressClick = false, showOtherActions = false;
 let trainingGroup = "win", trainingPage = 0;
@@ -680,8 +705,7 @@ function render() {
       ? '<button data-nav="stats">统计</button>'+button("manage-teams","队伍管理","",!canEdit())+
         (passingView?"":button("undo","撤销","",!canEdit()||!set().events.length))+button("training-menu","更多")
       : '<button data-nav="live">'+(passingView?"返回传球":"返回记分")+'</button>';
-    const fullscreen = standalone()&&!fullscreenElement()?"":button("fullscreen",fullscreenElement()?"退出全屏":"全屏");
-    $("top-actions").innerHTML = (trainingStats?button("export","导出 CSV","primary"):"")+fullscreen;
+    $("top-actions").innerHTML = trainingStats?button("export","导出 CSV","primary"):"";
   } else {
     $("nav").innerHTML = [["live","现场记录"],["stats","技术统计"],["archive","本机记录"]].map(([key,label]) =>
       '<button data-nav="'+key+'" '+(page===key?'class="current" aria-current="page"':'')+'>'+label+'</button>').join("");
@@ -832,13 +856,14 @@ function passingPage(m) {
     '<div class="passing-side right">'+teamPanel(m,"away",p,writing)+actions+'</div></div>';
 }
 
-function passingMap(data,writing) {
-  const grid = '<div class="passing-zones">'+PASSING_ZONES.flatMap(row=>row.map((zone,col)=>
-    '<button type="button" class="passing-zone" aria-label="'+(col<2?"左":"右")+zone+'区" '+(writing?"":"disabled")+'>'
-    +zone+'</button>')).join("")+'</div>';
-  const outside = [["top","上方"],["bottom","下方"],["left","左侧"],["right","右侧"]].map(([edge,label])=>
+function passingMap(data,writing,id="passing-map") {
+  const interactive = id==="passing-map";
+  const grid = '<span class="passing-zones">'+PASSING_ZONES.flatMap(row=>row.map((zone,col)=>
+    interactive?'<button type="button" class="passing-zone" aria-label="'+(col<2?"左":"右")+zone+'区" '+
+      (writing?"":"disabled")+'>'+zone+'</button>':'<span class="passing-zone">'+zone+'</span>')).join("")+'</span>';
+  const outside = interactive?[["top","上方"],["bottom","下方"],["left","左侧"],["right","右侧"]].map(([edge,label])=>
     '<button type="button" class="passing-outside '+edge+'" aria-label="'+label+'场外" '+(writing?"":"disabled")+'></button>'
-  ).join("");
+  ).join(""):"";
   const route = [];
   const crossings = new Map((data?.crossings||[]).map(crossing=>[crossing.after,crossing.point]));
   const contacts = data?.contacts||[];
@@ -860,13 +885,15 @@ function passingMap(data,writing) {
       cls:landingStatus(data.land)==="界内"?"land-marker":"land-marker out-marker"});
   }
   const marks = route.map(({point,label,cls})=>passingMark(point,label,cls)).join("");
-  return '<div id="passing-map" data-write="'+Boolean(writing)+'" role="group" aria-label="排球场">'+
+  const tag = interactive?"div":"span";
+  return '<'+tag+' id="'+id+'" class="passing-court" data-write="'+Boolean(writing)+
+    '" role="'+(interactive?"group":"img")+'" aria-label="排球场">'+
     '<span class="map-field" aria-hidden="true"></span>'+grid+outside+
     '<span class="map-attack near" aria-hidden="true"></span><span class="map-attack far" aria-hidden="true"></span>'+
-    '<span class="map-net" aria-hidden="true"></span>'+passingArrows(route)+marks+'</div>';
+    '<span class="map-net" aria-hidden="true"></span>'+passingArrows(route,id)+marks+'</'+tag+'>';
 }
 
-function passingArrows(route) {
+function passingArrows(route,id) {
   if (route.length<2) return "";
   const {width,height} = courtBounds();
   const points = route.map(({point})=>({x:point.x+COURT.border,y:point.y+COURT.border}));
@@ -876,9 +903,9 @@ function passingArrows(route) {
     const middle = [(from.x+x)/2,(from.y+y)/2];
     const side = route[i+1].fromSide;
     return '<polyline class="team-'+side+'" points="'+from.x+','+from.y+' '+middle.join(",")+' '+x+','+y+
-      '" marker-mid="url(#passing-arrowhead-'+side+')" vector-effect="non-scaling-stroke"/>';
+      '" marker-mid="url(#'+id+'-arrowhead-'+side+')" vector-effect="non-scaling-stroke"/>';
   }).join("");
-  const markers = SIDES.map(side=>'<marker id="passing-arrowhead-'+side+'" class="team-'+side+
+  const markers = SIDES.map(side=>'<marker id="'+id+'-arrowhead-'+side+'" class="team-'+side+
     '" viewBox="0 0 8 8" refX="5" refY="4" markerWidth=".46" markerHeight=".46" markerUnits="userSpaceOnUse" orient="auto">'+
     '<path d="M 0 0 L 8 4 L 0 8 Z"/></marker>').join("");
   return '<svg class="passing-arrows" viewBox="0 0 '+width+' '+height+'" aria-hidden="true"><defs>'+markers+'</defs>'+lines+'</svg>';
@@ -1340,31 +1367,72 @@ function tableBody(rows,counts,cols,total=true) {
     (total?'<tfoot><tr><th scope="row">合计</th>'+cells(cols.map(c=>rows.reduce((n,id)=>n+count(id,c),0)))+'</tr></tfoot>':"");
 }
 
+function trainingPager(pageCount,label) {
+  trainingPage = Math.min(trainingPage,pageCount-1);
+  return '<div class="training-pager" aria-label="'+label+'">'+
+    button("training-prev","上一页","",trainingPage===0)+
+    '<span aria-live="polite">'+(trainingPage+1)+' / '+pageCount+'</span>'+
+    button("training-next","下一页","",trainingPage===pageCount-1)+'</div>';
+}
+
 function trainingReview(m) {
+  const tabs = [["win","得分"],["loss","失分"],["pass","一传"],["tracks","轨迹图"]].map(([key,label])=>
+    '<button type="button" data-training-group="'+key+'" data-focus="training-'+key+
+    '" aria-pressed="'+(trainingGroup===key)+'">'+label+'</button>').join("");
+  const {pager,content} = trainingGroup==="tracks"?trainingTrackGallery(m):trainingPlayerTable(m);
+  return '<section class="training-results" aria-label="球员统计">'+
+    '<div class="training-stat-tools"><div class="training-stat-tabs" aria-label="统计类别">'+tabs+'</div>'+pager+'</div>'+
+    content+'</section>';
+}
+
+function trainingPlayerTable(m) {
   const {rows,counts,winGroups,lossGroups} = statistics(m.sets,null);
   const groups = trainingGroup==="win"?winGroups:lossGroups;
   const pass = trainingGroup==="pass";
   const columns = pass?passCols:groups.flatMap(group=>group.columns);
-  const tabs = [["win","得分"],["loss","失分"],["pass","一传"]].map(([key,label])=>
-    '<button type="button" data-training-group="'+key+'" data-focus="training-'+key+
-    '" aria-pressed="'+(trainingGroup===key)+'">'+label+'</button>').join("");
   const main = $("main"), style = getComputedStyle(main);
   const contentHeight = main.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
   const rowsPerPage = Math.max(1,Math.floor((contentHeight-(pass?78:106))/29));
-  const pageCount = Math.max(1,Math.ceil(rows.length/rowsPerPage));
-  trainingPage = Math.min(trainingPage,pageCount-1);
+  const pager = trainingPager(Math.max(1,Math.ceil(rows.length/rowsPerPage)),"球员分页");
   const shown = rows.slice(trainingPage*rowsPerPage,(trainingPage+1)*rowsPerPage);
-  const pager = '<div class="training-pager" aria-label="球员分页">'+
-    button("training-prev","上一页","",trainingPage===0)+
-    '<span aria-live="polite">'+(trainingPage+1)+' / '+pageCount+'</span>'+
-    button("training-next","下一页","",trainingPage===pageCount-1)+'</div>';
   const tableHead = pass?'<tr><th scope="col">球员</th>'+
     passCols.map(c=>'<th scope="col">'+c.label+'</th>').join("")+'</tr>':
     '<tr><th scope="col" rowspan="2">球员</th>'+groupedStatHeaders(groups)+'</tr><tr>'+statZoneHeaders(groups)+'</tr>';
-  return '<section class="training-results" aria-label="球员统计">'+
-    '<div class="training-stat-tools"><div class="training-stat-tabs" aria-label="统计类别">'+tabs+'</div>'+pager+'</div>'+
-    (shown.length?'<div class="training-stat-table"><table><thead>'+tableHead+'</thead>'+
-      tableBody(shown,counts,columns,false)+'</table></div>':'<p class="empty">暂无球员数据</p>')+'</section>';
+  return {pager,content:shown.length?'<div class="training-stat-table"><table><thead>'+tableHead+'</thead>'+
+    tableBody(shown,counts,columns,false)+'</table></div>':'<p class="empty">暂无球员数据</p>'};
+}
+
+function trainingRallyEvents(m) {
+  return m.sets.flatMap(s=>s.events).filter(e=>e.contacts?.length||(e.type==="trajectory"&&e.player));
+}
+
+function trainingTrajectories(m) {
+  return trainingRallyEvents(m).filter(e=>validCourtPoint(e.hit)||validCourtPoint(e.land)||
+    e.contacts?.some(touch=>validCourtPoint(touch.point))||e.crossings?.some(crossing=>validCourtPoint(crossing.point)));
+}
+
+function trainingTrackTitle(e,i) {
+  const names = e.contacts?.map(touch=>playerName(touch.player)).join(" → ")||playerName(e.player);
+  return "第 "+(i+1)+" 张 · "+names;
+}
+
+function trainingTrackMap(e,id) {
+  const track = e.type==="trajectory"?{land:e.land,contacts:[{player:e.player,side:e.team,point:e.hit}]}:e;
+  return passingMap(track,false,id);
+}
+
+function trainingTrackGallery(m) {
+  const events = trainingTrajectories(m);
+  const perPage = 4;
+  const pager = trainingPager(Math.max(1,Math.ceil(events.length/perPage)),"轨迹分页");
+  const start = trainingPage*perPage;
+  const cards = events.slice(start,start+perPage).map((e,j)=>{
+    const i = start+j, title = trainingTrackTitle(e,i);
+    return '<button type="button" class="training-track-card" data-view-track="'+i+'" aria-label="'+esc("查看"+title)+'">'+
+      trainingTrackMap(e,"gallery-court-"+i)+'<span class="track-caption">'+esc(title)+'</span></button>';
+  }).join("");
+  return {pager,content:cards?'<div class="training-track-gallery" aria-label="本场轨迹图">'+cards+'</div>':
+    '<p class="empty">本场暂无轨迹图</p>'};
 }
 
 function review(m) {
@@ -1503,25 +1571,6 @@ function trainingMenu() {
     s.closed&&index()===m.sets.length-1?button("reopen","继续本段","",readOnly):""
   ];
   show("更多",'<div class="form-grid">'+controls.join("")+'</div><div class="dialog-actions">'+button("dialog-cancel","关闭")+'</div>');
-}
-
-async function toggleFullscreen() {
-  if (fullscreenElement()) {
-    await (document.exitFullscreen||document.webkitExitFullscreen)?.call(document);
-    return;
-  }
-  const root = document.documentElement;
-  const request = root.requestFullscreen||root.webkitRequestFullscreen||root.webkitRequestFullScreen;
-  if (request&&(document.fullscreenEnabled??document.webkitFullscreenEnabled??true)) {
-    try {
-      await request.call(root);
-      return;
-    } catch {
-      // In a browser that denies page fullscreen, use the home-screen web app instead.
-    }
-  }
-  show("全屏",'<p>在 Safari 的分享菜单中选「添加到主屏幕」，开启「作为网页 App 打开」。</p>'+
-    '<div class="dialog-actions">'+button("dialog-cancel","关闭")+'</div>');
 }
 
 function setup(isNew) {
@@ -1729,7 +1778,7 @@ function csvValue(value) {
 function trainingCsv(m) {
   const {rows,counts,pointCols} = statistics(m.sets,null);
   const columns = [...pointCols,...passCols];
-  const events = m.sets.flatMap(s=>s.events).filter(e=>e.contacts?.length||(e.type==="trajectory"&&e.player));
+  const events = trainingRallyEvents(m);
   const data = [["训练",m.title],["日期",m.date,"时间",m.time],[],
     ["球员统计"],["号码","姓名",...pointCols.map(c=>c.label),...passCols.map(c=>"一传"+c.label)],
     ...rows.map(id=>[getPlayer(id).number,getPlayer(id).name,...columns.map(c=>counts[id][c.id+"/"+c.zone]||0)])];
@@ -1862,6 +1911,12 @@ document.addEventListener("click",e=>{
     render();
     return;
   }
+  if (el.dataset.viewTrack!==undefined) {
+    const i = Number(el.dataset.viewTrack), e = trainingTrajectories(match())[i];
+    if (e) show(trainingTrackTitle(e,i),'<div class="court-stage">'+trainingTrackMap(e,"detail-court")+'</div>',
+      "map-dialog training-track-dialog");
+    return;
+  }
   if (el.dataset.trainingGroup) {
     trainingGroup = el.dataset.trainingGroup;
     trainingPage = 0;
@@ -1941,7 +1996,6 @@ document.addEventListener("click",e=>{
   switch (el.dataset.act) {
     case "new": setup(true); break;
     case "manage-teams": manageTeams(); break;
-    case "fullscreen": toggleFullscreen(); break;
     case "training-menu": trainingMenu(); break;
     case "switch-view": {
       const url = new URL(location.href);
@@ -2143,9 +2197,6 @@ document.addEventListener("click",e=>{
 
 if (webTraining) {
   window.addEventListener("resize",()=>{if(store&&page==="stats") render();});
-  for (const event of ["fullscreenchange","webkitfullscreenchange"]) {
-    document.addEventListener(event,()=>{if(store) render();});
-  }
 }
 
 if (native) {
