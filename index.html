@@ -344,6 +344,17 @@ dialog::backdrop {background:#1d2a3a65}
 .passing-zone:nth-child(n+5) {border-top:1px dashed #758a8d}
 .passing-zone:not(:disabled):hover {background:#e9e4d9}
 .passing-zone:not(:disabled) {cursor:crosshair}
+#passing-map .passing-outside {
+  position:absolute;min-width:0;min-height:0;padding:0;border:0;border-radius:0;background:transparent;
+}
+#passing-map .passing-outside:not(:disabled) {cursor:crosshair}
+#passing-map .passing-outside:focus-visible {outline-offset:-3px}
+.passing-outside.top,.passing-outside.bottom {left:0;right:0;height:12.5%}
+.passing-outside.top {top:0}
+.passing-outside.bottom {bottom:0}
+.passing-outside.left,.passing-outside.right {top:12.5%;bottom:12.5%;width:7.142857%}
+.passing-outside.left {left:0}
+.passing-outside.right {right:0}
 .passing-tools,.pass-order,.passing-ratings,.passing-actions {display:flex;align-items:center;gap:4px}
 .passing-tools {grid-column:1/-1;min-width:0;min-height:40px}
 .passing-ratings,.passing-actions {flex:none}
@@ -726,22 +737,22 @@ function live(m) {
 
 function passingData() {
   const contacts = [], crossings = [];
-  let receptionIndex = -1;
+  let receptionIndex = -1, landing = null;
   for (const action of passDraft) {
-    const {player,number,side,point,zone,crossing,reception} = action;
+    const {player,number,side,point,zone,crossing,outsideLanding,reception} = action;
     if (player) {
       if (contacts.at(-1)?.side!==side||crossings.at(-1)?.after===contacts.length) receptionIndex = contacts.length;
       contacts.push({player,number,side});
+      landing = null;
     } else if (reception) {
       contacts[receptionIndex].reception = reception;
-    } else if (crossing) {
-      crossings.push({after:contacts.length,side,point,zone});
+    } else if (crossing||outsideLanding) {
+      landing = {after:contacts.length,side,point,zone};
+      if (crossing) crossings.push(landing);
     } else {
       Object.assign(contacts.at(-1),{point,zone});
     }
   }
-  const last = crossings.at(-1);
-  const landing = last?.after===contacts.length?last:null;
   const rally = {contacts,crossings,land:landing?.point,landZone:landing?.zone,landSide:landing?.side};
   return {rally,reception:contacts[receptionIndex]};
 }
@@ -781,6 +792,9 @@ function passingMap(data,writing) {
   const grid = '<div class="passing-zones">'+PASSING_ZONES.flatMap(row=>row.map((zone,col)=>
     '<button type="button" class="passing-zone" aria-label="'+(col<2?"左":"右")+zone+'区" '+(writing?"":"disabled")+'>'
     +zone+'</button>')).join("")+'</div>';
+  const outside = [["top","上方"],["bottom","下方"],["left","左侧"],["right","右侧"]].map(([edge,label])=>
+    '<button type="button" class="passing-outside '+edge+'" aria-label="'+label+'场外" '+(writing?"":"disabled")+'></button>'
+  ).join("");
   const route = [];
   const crossings = new Map((data?.crossings||[]).map(crossing=>[crossing.after,crossing.point]));
   const contacts = data?.contacts||[];
@@ -803,7 +817,7 @@ function passingMap(data,writing) {
   }
   const marks = route.map(({point,label,cls})=>passingMark(point,label,cls)).join("");
   return '<div id="passing-map" data-write="'+Boolean(writing)+'" role="group" aria-label="排球场">'+
-    '<span class="map-field" aria-hidden="true"></span>'+grid+
+    '<span class="map-field" aria-hidden="true"></span>'+grid+outside+
     '<span class="map-attack near" aria-hidden="true"></span><span class="map-attack far" aria-hidden="true"></span>'+
     '<span class="map-net" aria-hidden="true"></span>'+passingArrows(route)+marks+'</div>';
 }
@@ -852,7 +866,7 @@ function pickPassingPlayer(el) {
 
 function pickPassingPoint(map,event) {
   if (map.dataset.write!=="true"||!passDraft.length) return;
-  const cell = event.target.closest(".passing-zone");
+  const cell = event.target.closest(".passing-zone,.passing-outside");
   const keyboardCell = event.detail===0&&cell?cell.getBoundingClientRect():null;
   const point = pointOnCourt(map,keyboardCell?keyboardCell.left+keyboardCell.width/2:event.clientX,
     keyboardCell?keyboardCell.top+keyboardCell.height/2:event.clientY);
@@ -861,13 +875,14 @@ function pickPassingPoint(map,event) {
   const {rally} = passingData();
   const touch = rally.contacts.at(-1);
   const crossing = touch.side!==side;
-  if (!crossing&&touch.point) {
-    if (zone) finishPassingBall(opposite(side),{
+  if (!crossing&&touch.point&&zone) {
+    finishPassingBall(opposite(side),{
       code:"attackError",team:side,player:touch.player,hit:touch.point,land:point,landZone:zone,landSide:side
     });
     return;
   }
-  passDraft.push({point,zone,side,crossing});
+  const outsideLanding = !crossing&&Boolean(touch.point)&&zone===null;
+  passDraft.push({point,zone,side,crossing,outsideLanding});
   render();
 }
 
