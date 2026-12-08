@@ -825,19 +825,24 @@ function pickPassingPoint(map,event) {
   const last = passDraft.at(-1);
   const touch = last.player?last:passDraft.at(-2);
   const crossing = touch.side!==side;
-  if (!crossing&&!last.player) return;
+  if (!crossing&&!last.player) {
+    if (zone) finishPassingBall(opposite(side),{
+      code:"attackError",team:side,player:touch.player,hit:last.point,land:point,landZone:zone,landSide:side
+    });
+    return;
+  }
   passDraft.push({point,zone,side,crossing});
   render();
 }
 
-function finishPassingBall(side) {
+function finishPassingBall(side,error) {
   const e = side?{type:"point",side,code:"",player:""}:{type:"pass-chain"};
   if (!passDraft.length) {
     if (side) record(e);
     return;
   }
   if (!canEdit()||(match().mode==="standard"&&project(set()).ready)) return;
-  Object.assign(e,passingData());
+  Object.assign(e,passingData(),error);
   passDraft = [];
   selected = "";
   record(e);
@@ -983,7 +988,8 @@ function eventText(e) {
     const crossings = e.crossings?.map(crossing=>"第 "+crossing.after+" 次触球后 "+pointDescription(crossing.point))||[];
     const detail = contacts.join(" → ")+(crossings.length?" · 过网 "+crossings.join(" / "):"")+
       (e.land?" · 落点 "+pointDescription(e.land):"");
-    return ["传球记录"+score,detail];
+    const label = e.code==="attackError"&&e.landSide===e.team?"本方落地失误":"传球记录";
+    return [label+score,detail];
   }
   if (e.type==="swap-position") return ["交换站位",playerName(e.player)+" ↔ "+playerName(e.out)];
   if (e.type==="move-team") return [e.out?"跨队互换":"转队",playerName(e.player)+" → "+match()[opposite(e.side)]+
