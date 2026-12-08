@@ -514,6 +514,28 @@ const sampleAway = [
   ["2","苏航","二传"],["4","梁哲","接应"],["7","罗轩","副攻"],["8","徐凯","主攻"],
   ["11","郑远","副攻"],["16","韩旭","主攻"],["19","吴宁","自由人"],["21","程越","主攻"]
 ].map(([number,name,role],i) => ({id:"r"+i,number,name,role}));
+const nationalTeams = [
+  {
+    id:"china-women-2026",name:"中国女排",
+    source:"https://results.asiangames2026.org/ag2026/reports/VVOWTEAM6-------------GPB-000100--.C73_1_0.pdf",
+    lineup:[4,1,16,3,2,9],
+    roster:[
+      [1,"吴梦洁","主攻"],[2,"庄宇珊","主攻"],[3,"唐欣","主攻"],[4,"张籽萱","二传"],
+      [6,"龚翔宇","接应"],[8,"陈厚羽","副攻"],[9,"王奥芊","副攻"],[10,"杨舒茗","接应"],
+      [13,"董禹含","主攻"],[14,"解盛钰","二传"],[16,"郭中楠","副攻"],[18,"王梦洁","自由人"]
+    ]
+  },
+  {
+    id:"china-men-2026",name:"中国男排",
+    source:"https://results.asiangames2026.org/ag2026/reports/VVOMTEAM6-------------GPD-000200--.C73_1_0.pdf",
+    lineup:[12,3,23,15,1,22],
+    roster:[
+      [1,"温子华","接应"],[2,"江川","接应"],[3,"王鹤斌","二传"],[4,"李磊","主攻"],
+      [6,"俞元泰","主攻"],[9,"李咏臻","副攻"],[11,"吴斋","二传"],[12,"张哲嘉","副攻"],
+      [15,"彭世坤","副攻"],[16,"曲宗帅","自由人"],[22,"张景胤","主攻"],[23,"王滨","主攻"]
+    ]
+  }
+];
 const SIDES = ["home","away"];
 const ROSTER = {home:"players",away:"awayPlayers"};
 const LINEUP = {home:"lineup",away:"awayLineup"};
@@ -558,6 +580,30 @@ function makeDemo() {
   return {version:1,current:m.id,matches:[m]};
 }
 
+function importNationalTeams() {
+  if (store.nationalTeamsImported) return;
+  const teams = nationalTeams.map(({id,name,source,roster,lineup})=>({
+    id,
+    name:store.teams.some(team=>team.name===name)?name+"（2026亚运会）":name,
+    source:{label:"2026 爱知·名古屋亚运会名单",url:source},
+    players:roster.map(([number,name,role])=>({id:id+"-"+number,number:String(number),name,role})),
+    lineup:lineup.map(number=>id+"-"+number)
+  }));
+  store.teams.unshift(...teams);
+  store.nationalTeamsImported = true;
+  const m = match();
+  if (m.id==="demo") {
+    const demo = makeDemo().matches[0];
+    const fields = ["title","home","away","players","awayPlayers","sets","crossTeam","extraPlayers"];
+    if (fields.every(key=>JSON.stringify(m[key])===JSON.stringify(demo[key]))) {
+      const training = makeTrainingMatch(...teams);
+      store.matches.push(training);
+      store.current = training.id;
+    }
+  }
+  save(false);
+}
+
 function boot(saved,error) {
   if (saved?.version === 1 && Array.isArray(saved.matches) && saved.matches.some(m => m.id === saved.current)) {
     store = saved;
@@ -585,6 +631,7 @@ function boot(saved,error) {
       }
     }
   }
+  if (webTraining) importNationalTeams();
   render();
 }
 
@@ -1618,7 +1665,9 @@ function manageTeams() {
 function openTeamLibrary(fromPicker=false) {
   libraryFromPicker = fromPicker;
   const list = store.teams.map(team=>'<div class="team-library-row"><div><strong>'+esc(team.name)+'</strong>'+
-    '<small>'+team.players.length+' 人</small></div><button type="button" data-library-team="'+esc(team.id)+'">编辑</button>'+
+    '<small>'+team.players.length+' 人</small>'+
+    (team.source?'<small><a href="'+esc(team.source.url)+'" target="_blank" rel="noopener">'+esc(team.source.label)+'</a></small>':"")+
+    '</div><button type="button" data-library-team="'+esc(team.id)+'">编辑</button>'+
     '<button type="button" data-remove-team="'+esc(team.id)+'" aria-label="移出球队库 '+esc(team.name)+'">移出</button></div>').join("");
   show("球队库",'<div class="team-library-tools">'+button("add-library-team","新建球队","primary",readOnly)+
     button("import-current-team","存入本场名单","",readOnly)+button("library-back",fromPicker?"返回选队":"关闭")+'</div>'+
@@ -1659,23 +1708,36 @@ function removeLibraryTeam(team) {
     '<button type="button" data-confirm-remove-team="'+esc(team.id)+'">确认移出</button></div>');
 }
 
+function makeTrainingMatch(first,second) {
+  const sameTeam = !second||second.id===first.id;
+  const names = sameTeam?[first.name+" A",first.name+" B"]:[first.name,second.name];
+  const rosters = sameTeam?
+    [first.players.filter((_,i)=>i%2===0),first.players.filter((_,i)=>i%2===1)]:[first.players,second.players];
+  const [players,awayPlayers] = rosters.map(roster=>roster.map(player=>({...player,id:uid()})));
+  const initialLineup = (team,roster,cloned)=> {
+    const preferred = sameTeam?[]:team.lineup||[];
+    const ids = preferred.map(id=>cloned[roster.findIndex(player=>player.id===id)]?.id).filter(Boolean);
+    return [...new Set([...ids,...cloned.map(player=>player.id)])];
+  };
+  const home = initialLineup(first,rosters[0],players);
+  const away = initialLineup(second,rosters[1],awayPlayers);
+  return {id:uid(),title:names.join(" / "),date:today(),time:"",home:names[0],away:names[1],
+    mode:"training",target:25,crossTeam:true,players,awayPlayers,sets:[makeSet("home",25,home,away)]};
+}
+
 function startTrainingFromTeams() {
-  const choices = store.teams.map(team=>'<option value="'+esc(team.id)+'">'+esc(team.name)+" · "+team.players.length+' 人</option>').join("");
-  const fields = '<label>球队<select name="first-team" required><option value="">请选择球队</option>'+choices+'</select></label>'+
-    '<label>另一队<select name="second-team"><option value="">不选 · 队内对抗</option>'+choices+'</select></label>'+
+  const choices = defaultTeam => store.teams.map(team=>'<option value="'+esc(team.id)+'" '+
+    (team.id===defaultTeam?"selected":"")+'>'+esc(team.name)+" · "+team.players.length+' 人</option>').join("");
+  const fields = '<label>球队<select name="first-team" required><option value="">请选择球队</option>'+
+    choices(nationalTeams[0].id)+'</select></label>'+
+    '<label>另一队<select name="second-team"><option value="">不选 · 队内对抗</option>'+
+    choices(nationalTeams[1].id)+'</select></label>'+
     '<div class="full">'+button("picker-team-library","球队库")+'</div>';
   form("新建训练",fields,"开始训练",data=>{
     const first = store.teams.find(team=>team.id===data.get("first-team"));
     const second = store.teams.find(team=>team.id===data.get("second-team"));
     if (!first?.players.length) return "请选择有队员的球队。";
-    const sameTeam = !second||second.id===first.id;
-    const names = sameTeam?[first.name+" A",first.name+" B"]:[first.name,second.name];
-    const rosters = sameTeam?
-      [first.players.filter((_,i)=>i%2===0),first.players.filter((_,i)=>i%2===1)]:[first.players,second.players];
-    const [players,awayPlayers] = rosters.map(roster=>roster.map(player=>({...player,id:uid()})));
-    const m = {id:uid(),title:names.join(" / "),date:today(),time:"",home:names[0],away:names[1],
-      mode:"training",target:25,crossTeam:true,players,awayPlayers,
-      sets:[makeSet("home",25,players.map(player=>player.id),awayPlayers.map(player=>player.id))]};
+    const m = makeTrainingMatch(first,second);
     store.matches.push(m);
     store.current = m.id;
     page = "live";
