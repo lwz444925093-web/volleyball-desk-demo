@@ -289,16 +289,23 @@ dialog::backdrop {background:#1d2a3a65}
 .web-training .team-panel .panel-head.hover-target,.web-training [data-empty-side].hover-target {
   background:var(--team-wash);outline:2px solid var(--team);outline-offset:-2px;opacity:1;
 }
-.team-editor {min-width:0;border:1px solid var(--line);border-radius:7px;padding:6px}
-.team-editor legend {font-weight:700;padding:0 3px}
-.team-editor.home legend {color:var(--blue)}
-.team-editor.away legend {color:var(--red)}
-.team-editor-list {display:grid;gap:4px;margin:5px 0}
-.team-editor-row {display:grid;grid-template-columns:3.6rem minmax(0,1fr) auto;gap:4px}
-.team-editor-row input,.team-editor-row button,.team-editor > button {min-height:36px;padding:3px 5px}
-.team-editor-row button {font-size:12px}
-.toggle-field {display:flex;align-items:center;gap:8px;min-height:40px}
-.toggle-field input {width:20px;min-height:20px;accent-color:var(--blue)}
+dialog.team-editor-dialog {padding:10px 12px;width:min(720px,calc(100% - 32px))}
+.team-editor-dialog h2 {margin:0 0 5px;font-size:17px}
+.team-editor-dialog .form-grid {grid-template-columns:minmax(0,1fr) 16px minmax(0,1fr);gap:5px 0;margin:0}
+.team-editor-dialog button.team-editor-gap {min-height:0;padding:0;border:0;border-radius:0;background:transparent}
+.team-editor-dialog .error {margin:0 0 5px}
+.team-editor-dialog .error:empty {display:none}
+.team-editor {min-width:0}
+.team-editor label {grid-template-columns:auto minmax(0,1fr);align-items:center;gap:4px}
+.team-editor.home label input {color:var(--blue)}
+.team-editor.away label input {color:var(--red)}
+.team-editor-list {display:grid;gap:2px;margin:3px 0}
+.team-editor-row {display:grid;grid-template-columns:3.3rem minmax(0,1fr) auto;gap:3px}
+.team-editor input,.team-editor button {min-height:28px;padding:2px 5px}
+.team-editor input {font-size:16px}
+.team-editor button {font-size:12px}
+.toggle-field {display:flex;align-items:center;gap:6px;min-height:24px}
+.toggle-field input {width:18px;min-height:18px;accent-color:var(--blue)}
 .orientation-gate {display:none}
 @media (orientation:portrait) {
   .web-training > .orientation-gate {display:grid;place-items:center;min-height:100dvh;font-weight:650}
@@ -360,7 +367,8 @@ button.passing-zone:not(:disabled) {cursor:crosshair}
 .passing-outside.left,.passing-outside.right {top:12.5%;bottom:12.5%;width:7.142857%}
 .passing-outside.left {left:0}
 .passing-outside.right {right:0}
-.passing-side {display:flex;flex-direction:column;align-self:stretch;gap:5px;min-width:0}
+.passing-side {--player-height:40px;display:flex;flex-direction:column;align-self:stretch;gap:5px;min-width:0}
+.passing-side .player,.passing-side .bench:empty {min-height:var(--player-height)}
 .passing-ratings,.passing-actions {
   --tile:clamp(34px,9.5dvh,48px);
   display:grid;grid-template-columns:repeat(2,var(--tile));gap:4px;margin-top:auto;align-self:center;
@@ -381,8 +389,8 @@ button.passing-zone:not(:disabled) {cursor:crosshair}
 .pass-contact {width:23px;height:23px;background:var(--team);box-shadow:0 0 0 1px var(--team);font-size:11px}
 .crossing-marker {width:9px;height:9px;background:#52646b;box-shadow:0 0 0 1px #52646b}
 @media (orientation:landscape) and (max-height:540px) and (max-width:1080px) {
-  .passing-side .player {
-    min-height:clamp(30px,calc((100dvh - 264px - env(safe-area-inset-top) - env(safe-area-inset-bottom)) / 4),44px);
+  .passing-side {
+    --player-height:clamp(30px,calc((100dvh - 264px - env(safe-area-inset-top) - env(safe-area-inset-bottom)) / 4),44px);
   }
 }
 @media (orientation:landscape) and (max-height:540px) and (max-width:780px) {
@@ -420,11 +428,11 @@ button.passing-zone:not(:disabled) {cursor:crosshair}
 .training-stat-table thead tr:first-child th:first-child,.training-stat-table tbody th {
   width:clamp(78px,15vw,160px);padding-inline:5px;
 }
-.bench-controls {display:flex;justify-content:space-between;margin-top:2px}
+.bench-controls {display:flex;justify-content:center;gap:8px;margin-top:2px}
 .bench-controls button {min-width:28px;min-height:20px;padding:0 4px;line-height:1;font-size:15px}
 @media (orientation:landscape) and (max-height:540px) and (max-width:1080px) {
-  .passing-side:has(.bench-controls) .player {
-    min-height:clamp(27px,calc((100dvh - 286px - env(safe-area-inset-top) - env(safe-area-inset-bottom)) / 4),39px);
+  .passing-side:has(.bench-controls) {
+    --player-height:clamp(27px,calc((100dvh - 286px - env(safe-area-inset-top) - env(safe-area-inset-bottom)) / 4),39px);
   }
 }
 
@@ -846,14 +854,15 @@ function passingPage(m) {
     PASS.map(([code,label])=>'<button type="button" data-pass-rating="'+code+
       '" data-focus="pass-rating-'+code+'" aria-pressed="'+(reception?.reception===code)+'" '+
       (!writing||!reception?"disabled":"")+'>'+label+'</button>').join("")+'</div>';
+  const paginateBench = SIDES.some(side=>p.rosters[side].filter(player=>!p.lineups[side].includes(player.id)).length>2);
   const actions = '<div class="passing-actions">'+
     button("undo-pass","<span>撤回操作</span>","",!editable||(!active&&cancelledPass?.set!==s&&lastPassingEvent(s)<0))+
     button("cancel-ball","<span>取消本球</span>","",!editable||!active)+
     button("finish-ball","<span>结束本球</span>","primary",(!writing||!active)&&!result)+'</div>';
-  return '<div class="record-grid passing-layout"><div class="passing-side left">'+teamPanel(m,"home",p,writing)+ratings+'</div>'+
+  return '<div class="record-grid passing-layout"><div class="passing-side left">'+teamPanel(m,"home",p,writing,paginateBench)+ratings+'</div>'+
     '<section class="passing-center" aria-label="传球记录">'+passingMap(displayed,writing&&active&&!rally.land)+
     '<div class="pass-order" aria-label="传球次序">'+ordered+landing+'</div></section>'+
-    '<div class="passing-side right">'+teamPanel(m,"away",p,writing)+actions+'</div></div>';
+    '<div class="passing-side right">'+teamPanel(m,"away",p,writing,paginateBench)+actions+'</div></div>';
 }
 
 function passingMap(data,writing,id="passing-map") {
@@ -1104,7 +1113,7 @@ function pointDescription(point) {
   return validCourtPoint(point)?point.x.toFixed(2)+", "+point.y.toFixed(2)+" m":"";
 }
 
-function teamPanel(m,side,p,writing) {
+function teamPanel(m,side,p,writing,paginateBench=false) {
   const lineup = p.lineups[side];
   const bench = p.rosters[side].filter(player=>!lineup.includes(player.id));
   const cards = numbers => numbers.map(n=>playerCard(lineup[n-1],true,writing,side,n-1)).join("");
@@ -1112,7 +1121,7 @@ function teamPanel(m,side,p,writing) {
   const benchPage = Math.min(benchPages[side],Math.max(0,benchPageCount-1));
   if (passingView) benchPages[side] = benchPage;
   const displayedBench = passingView?bench.slice(benchPage*2,benchPage*2+2):bench;
-  const benchControls = passingView&&benchPageCount>1?'<div class="bench-controls">'+[[-1,"‹"],[1,"›"]].map(([delta,label])=>
+  const benchControls = paginateBench?'<div class="bench-controls">'+[[-1,"‹"],[1,"›"]].map(([delta,label])=>
     '<button type="button" data-bench-side="'+side+'" data-bench-step="'+delta+'" aria-label="'+esc(m[side])+
     (delta<0?"上一组替补":"下一组替补")+'" '+(benchPage+delta<0||benchPage+delta>=benchPageCount?"disabled":"")+'>'+label+'</button>'
   ).join("")+'</div>':"";
@@ -1476,15 +1485,19 @@ function show(title,body,cls="") {
   dialog.showModal();
 }
 
-function form(title,fields,submitLabel,onSubmit) {
-  show(title,'<form id="active-form"><div class="form-grid">'+fields+
-    '</div><p id="form-error" class="error" role="alert"></p><div class="dialog-actions">'+button("dialog-cancel","取消")+
-    '<button class="primary" type="submit">'+submitLabel+'</button></div></form>');
+function form(title,fields,submitLabel,onSubmit,cls="") {
+  const error = '<p id="form-error" class="error" role="alert"></p>';
+  const actions = submitLabel?error+'<div class="dialog-actions">'+button("dialog-cancel","取消")+
+    '<button class="primary" type="submit">'+submitLabel+'</button></div>':"";
+  show(title,'<form id="active-form">'+(submitLabel?"":error)+'<div class="form-grid">'+fields+'</div>'+
+    actions+'</form>',cls);
   $("active-form").onsubmit = e => {
     e.preventDefault();
-    const error = onSubmit(new FormData(e.currentTarget));
-    if (error) $("form-error").textContent = error;
-    else $("dialog").close();
+    const message = onSubmit(new FormData(e.currentTarget));
+    if (message) {
+      $("form-error").textContent = message;
+      if (!submitLabel) $("form-error").scrollIntoView({block:"nearest"});
+    } else $("dialog").close();
   };
 }
 
@@ -1507,13 +1520,14 @@ function manageTeams() {
   if (!canEdit()) return;
   const m = match(), current = project(set());
   if (m.mode==="standard"&&current.ready) return;
-  const fields = SIDES.map(side=>'<fieldset class="team-editor '+side+'"><legend>'+esc(m[side])+'</legend>'+
-    input("队名",side,m[side],"text","maxlength=30 required")+
+  const transfer = m.mode==="training"?'<label class="toggle-field full"><input type="checkbox" name="cross-team" autofocus '+
+    (canTransfer(m)?"checked":"")+'>跨队拖放</label>':"";
+  const columns = SIDES.map(side=>'<div class="team-editor '+side+'">'+
+    input("队名",side,m[side],"text",'aria-label="'+(side==="home"?"蓝队":"红队")+'队名" maxlength="30" required')+
     '<div class="team-editor-list" data-edit-side="'+side+'">'+current.rosters[side].map(managementRow).join("")+'</div>'+
-    '<button type="button" data-add-member="'+side+'">添加队员</button></fieldset>').join("")+
-    (m.mode==="training"?'<label class="toggle-field full"><input type="checkbox" name="cross-team" '+
-      (canTransfer(m)?"checked":"")+'>跨队拖放</label>':"");
-  form("队伍管理",fields,"保存",data=>{
+    '<button type="button" data-add-member="'+side+'">添加队员</button></div>');
+  const fields = transfer+columns.join('<button type="submit" class="team-editor-gap" aria-label="保存并返回"></button>');
+  form("队伍管理",fields,null,data=>{
     const names = Object.fromEntries(SIDES.map(side=>[side,String(data.get(side)).trim()]));
     if (!names.home||!names.away) return "请填写两个队名。";
     const existing = new Map(allPlayers(m).map(p=>[p.id,p]));
@@ -1544,7 +1558,7 @@ function manageTeams() {
       save();
       render();
     }
-  });
+  },"team-editor-dialog");
   $("active-form").addEventListener("click",e=>{
     const add = e.target.closest("[data-add-member]");
     if (add) {
@@ -2181,8 +2195,17 @@ document.addEventListener("keydown",e=>{
 });
 $("dialog").addEventListener("click",e=>{
   const dialog = e.currentTarget;
-  if (dialog.classList.contains("map-dialog")&&(e.target===dialog||e.target.classList.contains("court-stage"))) {
+  if (dialog.classList.contains("team-editor-dialog")&&
+    e.target.matches("dialog,#active-form,.form-grid,.team-editor,.team-editor-list,.team-editor-row")) {
+    $("active-form").requestSubmit();
+  } else if (dialog.classList.contains("map-dialog")&&(e.target===dialog||e.target.classList.contains("court-stage"))) {
     dialog.close();
+  }
+});
+$("dialog").addEventListener("cancel",e=>{
+  if (e.currentTarget.classList.contains("team-editor-dialog")) {
+    e.preventDefault();
+    $("active-form").requestSubmit();
   }
 });
 $("dialog").addEventListener("close",()=>{
