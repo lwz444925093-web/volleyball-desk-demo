@@ -327,10 +327,10 @@ dialog::backdrop {background:#1d2a3a65}
   grid-template-columns:minmax(112px,1fr) minmax(0,4.35fr) minmax(112px,1fr);
 }
 .passing-live .team-panel .panel-head {gap:4px;padding:4px 5px}
-.passing-live .team-panel h2 {font-size:clamp(12px,1.4vw,18px)}
-.passing-live .team-panel .score-value {color:var(--team);gap:4px;flex:none}
-.passing-live .team-panel .points {font-size:clamp(22px,3.4vw,44px)}
-.passing-live .team-panel .score-value button {min-width:30px;min-height:30px;padding:2px 4px}
+.passing-live .team-panel h2 {min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:clamp(11px,1.25vw,18px)}
+.passing-live .team-panel .score-value {color:var(--team);gap:2px;flex:none}
+.passing-live .team-panel .points {font-size:clamp(18px,2.65vw,40px)}
+.passing-live .team-panel .score-value button {min-width:24px;min-height:30px;padding:2px 3px;font-size:11px}
 .passing-center {min-width:0;display:grid;grid-template-columns:minmax(0,1fr);justify-items:center;gap:5px}
 #passing-map {
   position:relative;isolation:isolate;overflow:hidden;aspect-ratio:21/12;width:min(100%,calc((100dvh - 84px - env(safe-area-inset-top) - env(safe-area-inset-bottom)) * 1.75));
@@ -386,6 +386,11 @@ dialog::backdrop {background:#1d2a3a65}
   .passing-live .team-panel .points {font-size:18px}
   .passing-live .team-panel .score-value {gap:2px}
   .passing-live .team-panel .score-value button {min-width:24px;font-size:10px}
+}
+
+@media (orientation:landscape) and (max-width:880px) {
+  .passing-live .team-panel .points {font-size:18px}
+  .passing-live .team-panel .score-value button {min-width:20px;padding:2px;font-size:10px}
 }
 
 </style>
@@ -543,6 +548,7 @@ function project(s,m=match()) {
         lineups[serve] = [...lineup.slice(1),lineup[0]];
       }
     }
+    if (event.type==="score-adjustment") score[event.side] = Math.max(0,score[event.side]-1);
     if (event.type === "timeout") timeouts[event.side]++;
     if (event.type === "sub") {
       const side = event.side || "home";
@@ -663,8 +669,11 @@ function button(action,label,cls="",disabled=false) {
   return '<button type="button" data-act="'+action+'" class="'+cls+'" '+(disabled?"disabled":"")+'>'+label+'</button>';
 }
 
-function scoreValue(m,side,score,writing,stats=false) {
-  return '<div class="score-value"><div class="points">'+score+'</div>'+
+function scoreValue(m,side,score,writing,stats=false,canSubtract=false) {
+  const minus = passingView&&!stats?
+    '<button type="button" class="quick-'+side+'" data-act="subtract-'+side+'" aria-label="'+esc(m[side])+
+    '减一分" '+(!canSubtract||score===0?"disabled":"")+'>−1</button>':"";
+  return '<div class="score-value">'+minus+'<div class="points">'+score+'</div>'+
     (stats?"":'<button class="quick-'+side+'" data-act="quick-'+side+'" aria-label="'+esc(m[side])+'加一分" '+
     (!writing?"disabled":"")+'>+1</button>')+'</div>';
 }
@@ -747,6 +756,7 @@ function passingData() {
   const contacts = [], crossings = [];
   let receptionIndex = -1, landing = null;
   for (const action of passDraft) {
+    if (action.adjustment) continue;
     const {player,number,side,point,zone,crossing,outsideLanding,reception} = action;
     if (player) {
       if (contacts.at(-1)?.side!==side||crossings.at(-1)?.after===contacts.length) receptionIndex = contacts.length;
@@ -766,7 +776,7 @@ function passingData() {
 }
 
 function lastPassingEvent(s) {
-  return s.events.findLastIndex(event=>event.passActions||event.contacts?.length||event.type==="pass-chain");
+  return s.events.findLastIndex(event=>event.passActions||event.contacts?.length||event.type==="pass-chain"||event.type==="score-adjustment");
 }
 
 function passingPage(m) {
@@ -882,14 +892,13 @@ function pickPassingPoint(map,event) {
   const {rally} = passingData();
   const touch = rally.contacts.at(-1);
   const crossing = touch.side!==side;
-  if (!crossing&&touch.point&&zone) {
-    finishPassingBall(opposite(side),{
-      code:"attackError",team:side,player:touch.player,hit:touch.point,land:point,landZone:zone,landSide:side
+  if (crossing?zone===null:touch.point) {
+    finishPassingBall(opposite(touch.side),{
+      code:"attackError",team:touch.side,player:touch.player,hit:touch.point,land:point,landZone:zone,landSide:side
     });
     return;
   }
-  const outsideLanding = !crossing&&Boolean(touch.point)&&zone===null;
-  passDraft.push({point,zone,side,crossing,outsideLanding});
+  passDraft.push({point,zone,side,crossing});
   render();
 }
 
@@ -901,7 +910,13 @@ function finishPassingBall(side,error) {
   }
   if ((!side&&!passDraft.length)||!canEdit()||(match().mode==="standard"&&project(set()).ready)) return;
   const e = side?{type:"point",side,code:"",player:""}:{type:"pass-chain"};
-  if (passDraft.length) Object.assign(e,passingData().rally,error);
+  if (passDraft.length) {
+    const {rally} = passingData();
+    if (error&&error.landSide!==error.team) {
+      rally.crossings.push({after:rally.contacts.length,side:error.landSide,point:error.land,zone:error.landZone});
+    }
+    Object.assign(e,rally,error);
+  }
   e.passActions = passDraft;
   passResult = error?{set:set(),event:e}:null;
   cancelledPass = null;
@@ -918,11 +933,27 @@ function cancelPassingBall() {
   render();
 }
 
+function subtractPassingPoint(side) {
+  const s = set();
+  if (!canEdit()||project(s).score[side]===0) return;
+  const event = {type:"score-adjustment",id:uid(),side};
+  cancelledPass = null;
+  if (passDraft.length) passDraft.push({adjustment:event.id});
+  record(event);
+}
+
 function undoPassingAction() {
   if (!canEdit()) return;
   const s = set();
   if (passDraft.length) {
-    passDraft.pop();
+    const action = passDraft.pop();
+    if (action.adjustment) {
+      const index = s.events.findIndex(event=>event.id===action.adjustment);
+      if (index>=0) {
+        s.events.splice(index,1);
+        save();
+      }
+    }
   } else if (cancelledPass?.set===s) {
     passDraft = cancelledPass.actions;
   } else {
@@ -931,6 +962,10 @@ function undoPassingAction() {
     const [event] = s.events.splice(index,1);
     passDraft = event.passActions||[];
     save();
+    if (event.type==="score-adjustment") {
+      render();
+      return;
+    }
   }
   cancelledPass = null;
   passResult = null;
@@ -1021,13 +1056,14 @@ function teamPanel(m,side,p,writing) {
   const cards = numbers => numbers.map(n=>playerCard(lineup[n-1],true,writing,side,n-1)).join("");
   const transferTarget = webTraining&&writing&&canTransfer(m)?' data-transfer-side="'+side+'"':"";
   const key = "team-"+side;
-  const header = passingView?scoreValue(m,side,p.score[side],writing):
+  const header = passingView?scoreValue(m,side,p.score[side],writing,false,canEdit()):
     '<button data-player="'+key+'" data-focus="p-'+key+'" aria-pressed="'+(selected===key)+'" '+(!writing?"disabled":"")+'>球队</button>';
   return '<section class="panel team-panel '+key+'" aria-label="'+esc(m[side])+'阵容"><div class="panel-head"'+transferTarget+'><h2>'+esc(m[side])+'</h2>'+
     header+'</div>'+
-    '<div class="panel-body"><h3>场上</h3><div class="court">'+
+    '<div class="panel-body">'+(passingView?"":"<h3>场上</h3>")+'<div class="court" aria-label="场上">'+
     '<div class="zone-row">'+cards([4,3,2])+'</div><div class="zone-row">'+cards([5,6,1])+'</div></div>'+
-    '<h3>替补</h3><div class="bench">'+(bench.map(player=>playerCard(player.id,false,writing,side)).join("")||'<small>无替补</small>')+
+    (passingView?"":"<h3>替补</h3>")+'<div class="bench" aria-label="替补">'+
+    (bench.map(player=>playerCard(player.id,false,writing,side)).join("")||(passingView?"":"<small>无替补</small>"))+
     '</div>'+(!p.rosters[side].length&&writing?button(webTraining?"manage-teams":"settings","录入名单","add-roster"):"")+'</div></section>';
 }
 
@@ -1079,9 +1115,13 @@ function eventText(e) {
     const crossings = e.crossings?.map(crossing=>"第 "+crossing.after+" 次触球后 "+pointDescription(crossing.point))||[];
     const detail = contacts.join(" → ")+(crossings.length?" · 过网 "+crossings.join(" / "):"")+
       (e.land?" · 落点 "+pointDescription(e.land):"");
-    const label = e.code==="attackError"&&e.landSide===e.team?"本方落地失误":"传球记录";
+    let label = "传球记录";
+    if (e.code==="attackError"&&e.land) {
+      label = landingStatus(e.land)==="界外"?"出界失误":"本方落地失误";
+    }
     return [label+score,detail];
   }
+  if (e.type==="score-adjustment") return ["比分调整",match()[e.side]+" −1"];
   if (e.type==="swap-position") return ["交换站位",playerName(e.player)+" ↔ "+playerName(e.out)];
   if (e.type==="move-team") return [e.out?"跨队互换":"转队",playerName(e.player)+" → "+match()[opposite(e.side)]+
     (e.out?" / "+playerName(e.out)+" → "+match()[e.side]:"")];
@@ -1117,7 +1157,7 @@ function logPanel(p) {
 function record(event) {
   if (!canEdit()) return;
   const isReady = match().mode==="standard"&&project(set()).ready;
-  if (isReady) return;
+  if (isReady&&event.type!=="score-adjustment") return;
   set().events.push(event);
   traceDraft = null;
   save();
@@ -1815,6 +1855,8 @@ document.addEventListener("click",e=>{
       else record({type:"point",side,code:"",player:""});
       break;
     }
+    case "subtract-home":
+    case "subtract-away": subtractPassingPoint(el.dataset.act.slice(9)); break;
     case "finish-ball": finishPassingBall(); break;
     case "cancel-ball": cancelPassingBall(); break;
     case "undo-pass": undoPassingAction(); break;
