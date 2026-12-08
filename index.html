@@ -341,13 +341,20 @@ dialog.team-editor-dialog {padding:10px 12px;width:min(720px,calc(100% - 32px))}
 }
 
 .passing-live .passing-layout {
-  grid-template-columns:minmax(112px,1fr) minmax(0,4.35fr) minmax(112px,1fr);
+  --side-width:clamp(82px,15.6vw,230px);
+  grid-template-columns:var(--side-width) minmax(0,1fr) var(--side-width);
 }
 .passing-live .team-panel .panel-head {gap:4px;padding:4px 5px}
 .passing-live .team-panel h2 {min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:clamp(11px,1.25vw,18px)}
 .passing-live .team-panel .score-value {color:var(--team);gap:2px;flex:none}
-.passing-live .team-panel .points {font-size:clamp(18px,2.65vw,40px)}
-.passing-live .team-panel .score-value button {min-width:24px;min-height:30px;padding:2px 3px;font-size:11px}
+.passing-live .team-panel .points {font-size:clamp(19px,3.25vw,40px)}
+.swipe-score {
+  display:grid;place-items:center;min-width:clamp(34px,5vw,60px);min-height:30px;padding:0 3px;
+  border-radius:5px;background:var(--team-wash);font-variant-numeric:tabular-nums;touch-action:none;
+  user-select:none;-webkit-user-select:none;
+}
+.swipe-score[aria-disabled=false] {cursor:ew-resize}
+.swipe-score:focus-visible {outline:2px solid var(--team);outline-offset:1px}
 .passing-center {min-width:0;display:grid;grid-template-columns:minmax(0,1fr);justify-items:center;gap:5px}
 .passing-court {
   display:block;position:relative;isolation:isolate;overflow:hidden;aspect-ratio:21/12;
@@ -379,6 +386,7 @@ button.passing-zone:not(:disabled) {cursor:crosshair}
 .passing-outside.right {right:0}
 .passing-side {--player-height:40px;display:flex;flex-direction:column;align-self:stretch;gap:5px;min-width:0}
 .passing-side .player,.passing-side .bench:empty {min-height:var(--player-height)}
+.passing-side .team-panel .bench {grid-template-columns:repeat(2,minmax(0,1fr))}
 .passing-live .player[data-card-mode="both"] {container-type:inline-size;padding-inline:2px;column-gap:2px}
 .passing-live .player[data-card-mode="both"] b {font-size:clamp(10px,24cqi,16px)}
 .passing-live .player[data-card-mode="both"] span {font-size:clamp(9px,20cqi,14px)}
@@ -412,17 +420,18 @@ button.passing-zone:not(:disabled) {cursor:crosshair}
     --player-height:clamp(30px,calc((100dvh - 264px - env(safe-area-inset-top) - env(safe-area-inset-bottom)) / 4),44px);
   }
 }
-@media (orientation:landscape) and (max-height:540px) and (max-width:780px) {
-  .passing-live .passing-layout {grid-template-columns:minmax(94px,1fr) minmax(0,3.8fr) minmax(94px,1fr)}
-  .passing-live .team-panel h2 {font-size:11px}
-  .passing-live .team-panel .points {font-size:18px}
-  .passing-live .team-panel .score-value {gap:2px}
-  .passing-live .team-panel .score-value button {min-width:24px;font-size:10px}
-}
-
-@media (orientation:landscape) and (max-width:880px) {
-  .passing-live .team-panel .points {font-size:18px}
-  .passing-live .team-panel .score-value button {min-width:20px;padding:2px;font-size:10px}
+@media (orientation:landscape) and (max-height:360px) {
+  .passing-live .top {min-height:34px;padding-block:2px}
+  .passing-live .top button {min-height:30px;padding-block:1px}
+  .passing-live>main {padding:2px 5px}
+  .passing-live .passing-layout {margin-top:2px;gap:4px}
+  .passing-live .team-panel .panel-head {padding:2px 4px}
+  .passing-live .team-panel .panel-body {padding:3px}
+  .passing-side .court {margin:2px 0 3px}
+  .passing-ratings,.passing-actions {--tile:clamp(28px,9.4dvh,35px)}
+  .passing-actions button {font-size:11px}
+  #passing-map {width:min(100%,calc((100dvh - 68px - env(safe-area-inset-top) - env(safe-area-inset-bottom)) * 1.75))}
+  .pass-order {min-height:20px}
 }
 
 @media (orientation:landscape) {
@@ -451,7 +460,7 @@ button.passing-zone:not(:disabled) {cursor:crosshair}
 .bench-controls button {min-width:28px;min-height:20px;padding:0 4px;line-height:1;font-size:15px}
 @media (orientation:landscape) and (max-height:540px) and (max-width:1080px) {
   .passing-side:has(.bench-controls) {
-    --player-height:clamp(27px,calc((100dvh - 286px - env(safe-area-inset-top) - env(safe-area-inset-bottom)) / 4),39px);
+    --player-height:clamp(25px,calc((100dvh - 276px - env(safe-area-inset-top) - env(safe-area-inset-bottom)) / 4),40px);
   }
 }
 
@@ -476,6 +485,16 @@ button.passing-zone:not(:disabled) {cursor:crosshair}
   .web-training .training-track-dialog #detail-court {
     width:min(100%,calc((100dvh - var(--court-top) - var(--court-bottom)) * 1.75));
   }
+}
+
+@media (orientation:landscape) and (max-width:650px) {
+  .passing-live .team-panel .panel-head {gap:2px;padding-inline:3px}
+  .passing-live .team-panel h2 {font-size:10px}
+  .passing-live .player[data-card-mode="both"] {
+    grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto;align-content:center;justify-items:center;padding:1px 2px;
+  }
+  .passing-live .player[data-card-mode="both"] b {line-height:1}
+  .passing-live .player[data-card-mode="both"] span {width:100%;text-align:center;line-height:1.05}
 }
 
 </style>
@@ -566,7 +585,7 @@ const native = window.webkit?.messageHandlers?.volleyball;
 const webTraining = document.body.classList.contains("web-training");
 const passingView = webTraining&&new URLSearchParams(location.search).get("view")==="passing";
 let store, page = "live", activeSet = -1, selected = "", noticeTimer, storageWarning = "", readOnly = false;
-let focusTarget = "", statsSide = "home", drag = null, suppressClick = false, showOtherActions = false;
+let focusTarget = "", statsSide = "home", drag = null, scoreSwipe = null, suppressClick = false, showOtherActions = false;
 let trainingGroup = "win", trainingPage = 0, libraryFromPicker = false;
 const benchPages = {home:0,away:0};
 let traceDraft = null, recentPlayerTap = null, passDraft = [], cancelledPass = null, passResult = null;
@@ -820,11 +839,14 @@ function button(action,label,cls="",disabled=false) {
   return '<button type="button" data-act="'+action+'" class="'+cls+'" '+(disabled?"disabled":"")+'>'+label+'</button>';
 }
 
-function scoreValue(m,side,score,writing,stats=false,canSubtract=false) {
-  const minus = passingView&&!stats?
-    '<button type="button" class="quick-'+side+'" data-act="subtract-'+side+'" aria-label="'+esc(m[side])+
-    '减一分" '+(!canSubtract||score===0?"disabled":"")+'>−1</button>':"";
-  return '<div class="score-value">'+minus+'<div class="points">'+score+'</div>'+
+function scoreValue(m,side,score,writing,stats=false) {
+  if (passingView&&!stats) {
+    const editable = canEdit();
+    return '<div class="score-value"><div class="points swipe-score" role="spinbutton" aria-label="'+esc(m[side])+
+      '比分" aria-valuemin="0" aria-valuenow="'+score+'" aria-disabled="'+!editable+'" '+(editable?'tabindex="0"':"")+
+      ' data-score-side="'+side+'" data-focus="score-'+side+'">'+score+'</div></div>';
+  }
+  return '<div class="score-value"><div class="points">'+score+'</div>'+
     (stats?"":'<button class="quick-'+side+'" data-act="quick-'+side+'" aria-label="'+esc(m[side])+'加一分" '+
     (!writing?"disabled":"")+'>+1</button>')+'</div>';
 }
@@ -1038,33 +1060,37 @@ function pickPassingPoint(map,event) {
   const {rally} = passingData();
   const touch = rally.contacts.at(-1);
   const crossing = touch.side!==side;
-  if (crossing?zone===null:touch.point) {
-    finishPassingBall(opposite(touch.side),{
-      code:"attackError",team:touch.side,player:touch.player,hit:touch.point,land:point,landZone:zone,landSide:side
-    });
+  if (crossing||touch.point) {
+    const wonRally = crossing&&zone!==null;
+    const outcome = {hit:touch.point,land:point,landZone:zone,landSide:side};
+    if (!wonRally) Object.assign(outcome,{code:"attackError",team:touch.side,player:touch.player});
+    finishPassingBall(wonRally?touch.side:opposite(touch.side),outcome);
     return;
   }
-  passDraft.push({point,zone,side,crossing});
+  passDraft.push({point,zone,side});
   render();
 }
 
-function finishPassingBall(side,error) {
+function finishPassingBall(side,outcome) {
   if (!side&&!passDraft.length&&passResult?.set===set()) {
     passResult = null;
     render();
     return;
   }
   if ((!side&&!passDraft.length)||!canEdit()||(match().mode==="standard"&&project(set()).ready)) return;
-  const e = side?{type:"point",side,code:"",player:""}:{type:"pass-chain"};
+  const {rally} = passingData();
+  const hitter = rally.contacts.at(-1)?.side;
+  const landingWinner = rally.land?(rally.landZone&&rally.landSide!==hitter?hitter:opposite(hitter)):null;
+  const winner = side||landingWinner;
+  const e = winner?{type:"point",side:winner,code:"",player:""}:{type:"pass-chain"};
   if (passDraft.length) {
-    const {rally} = passingData();
-    if (error&&error.landSide!==error.team) {
-      rally.crossings.push({after:rally.contacts.length,side:error.landSide,point:error.land,zone:error.landZone});
+    if (outcome&&outcome.landSide!==hitter) {
+      rally.crossings.push({after:rally.contacts.length,side:outcome.landSide,point:outcome.land,zone:outcome.landZone});
     }
-    Object.assign(e,rally,error);
+    Object.assign(e,rally,outcome);
   }
   e.passActions = passDraft;
-  passResult = error?{set:set(),event:e}:null;
+  passResult = outcome?{set:set(),event:e}:null;
   cancelledPass = null;
   passDraft = [];
   selected = "";
@@ -1210,7 +1236,7 @@ function teamPanel(m,side,p,writing,paginateBench=false) {
   ).join("")+'</div>':"";
   const transferTarget = webTraining&&writing&&canTransfer(m)?' data-transfer-side="'+side+'"':"";
   const key = "team-"+side;
-  const header = passingView?scoreValue(m,side,p.score[side],writing,false,canEdit()):
+  const header = passingView?scoreValue(m,side,p.score[side],writing):
     '<button data-player="'+key+'" data-focus="p-'+key+'" aria-pressed="'+(selected===key)+'" '+(!writing?"disabled":"")+'>球队</button>';
   return '<section class="panel team-panel '+key+'" aria-label="'+esc(m[side])+'阵容"><div class="panel-head"'+transferTarget+'><h2>'+esc(m[side])+'</h2>'+
     header+'</div>'+
@@ -2292,14 +2318,7 @@ document.addEventListener("click",e=>{
     case "home-sub": substitution("home"); break;
     case "away-sub": substitution("away"); break;
     case "quick-home":
-    case "quick-away": {
-      const side = el.dataset.act.slice(6);
-      if (passingView) finishPassingBall(side);
-      else record({type:"point",side,code:"",player:""});
-      break;
-    }
-    case "subtract-home":
-    case "subtract-away": subtractPassingPoint(el.dataset.act.slice(9)); break;
+    case "quick-away": record({type:"point",side:el.dataset.act.slice(6),code:"",player:""}); break;
     case "finish-ball": finishPassingBall(); break;
     case "cancel-ball": cancelPassingBall(); break;
     case "undo-pass": undoPassingAction(); break;
@@ -2338,7 +2357,33 @@ function undo() {
   announce("已撤销 "+eventText(e)[0]);
 }
 
+function changePassingScore(side,direction) {
+  if (direction>0) finishPassingBall(side);
+  else subtractPassingPoint(side);
+}
+
+function finishScoreSwipe(e,apply) {
+  if (scoreSwipe?.pointer!==e.pointerId) return;
+  const {side,x,y} = scoreSwipe;
+  scoreSwipe = null;
+  const dx = e.clientX-x, dy = e.clientY-y;
+  if (apply&&Math.abs(dx)>=18&&Math.abs(dx)>Math.abs(dy)) changePassingScore(side,dx);
+}
+
 document.addEventListener("keydown",e=>{
+  const score = e.target.closest("[data-score-side]");
+  if (score&&score.getAttribute("aria-disabled")==="false") {
+    const keys = {"ArrowRight":1,"ArrowUp":1,"+":1,"ArrowLeft":-1,"ArrowDown":-1,"-":-1};
+    const direction = keys[e.key];
+    if (typeof direction==="number") {
+      e.preventDefault();
+      if (direction>0||Number(score.getAttribute("aria-valuenow"))>0) {
+        focusTarget = score.dataset.focus;
+        changePassingScore(score.dataset.scoreSide,direction);
+      }
+      return;
+    }
+  }
   if (e.key.toLowerCase()==="z"&&(e.metaKey||e.ctrlKey)&&!e.shiftKey&&page==="live"&&!$("dialog").open) {
     e.preventDefault();
     if (passingView) undoPassingAction();
@@ -2349,6 +2394,12 @@ document.addEventListener("keydown",e=>{
 document.addEventListener("pointerdown",e=>{
   if (e.button!==0||!e.isPrimary) return;
   suppressClick = false;
+  const score = e.target.closest('[data-score-side][aria-disabled=false]');
+  if (score) {
+    scoreSwipe = {side:score.dataset.scoreSide,pointer:e.pointerId,x:e.clientX,y:e.clientY};
+    score.setPointerCapture(e.pointerId);
+    return;
+  }
   const card = e.target.closest('[data-drag="true"]');
   if (!card) return;
   const box = card.getBoundingClientRect();
@@ -2430,8 +2481,14 @@ function finishDrag(e,apply) {
 }
 
 document.addEventListener("pointermove",moveDrag);
-document.addEventListener("pointerup",e=>finishDrag(e,true));
-document.addEventListener("pointercancel",e=>finishDrag(e,false));
+document.addEventListener("pointerup",e=>{
+  finishScoreSwipe(e,true);
+  finishDrag(e,true);
+});
+document.addEventListener("pointercancel",e=>{
+  finishScoreSwipe(e,false);
+  finishDrag(e,false);
+});
 document.addEventListener("lostpointercapture",e=>{
   if (e.target===drag?.card) finishDrag(e,false);
 });
