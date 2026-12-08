@@ -408,6 +408,7 @@ button.passing-zone:not(:disabled) {cursor:crosshair}
 .passing-actions .primary {grid-column:2}
 .passing-ratings [aria-pressed=true] {color:var(--blue);background:var(--blueWash);border-color:var(--blue)}
 .pass-order {display:flex;align-items:center;gap:4px;width:100%;min-width:0;min-height:22px;overflow-x:auto;scrollbar-width:none}
+.pass-placeholder {color:var(--sub);font-size:12px;white-space:nowrap}
 .pass-step {flex:none;white-space:nowrap;border:1px solid #d6dce2;border-radius:6px;padding:2px 5px;background:white;color:var(--team,#205985);font-size:11px}
 .landing-step {font-weight:700;color:#9b3635}
 .passing-arrows {position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:1}
@@ -583,7 +584,7 @@ const playerCardModes = [
 const storageKey = "volleyball-training-v1";
 const native = window.webkit?.messageHandlers?.volleyball;
 const webTraining = document.body.classList.contains("web-training");
-const passingView = webTraining&&new URLSearchParams(location.search).get("view")==="passing";
+const passingView = webTraining&&new URLSearchParams(location.search).get("view")!=="technical";
 let store, page = "live", activeSet = -1, selected = "", noticeTimer, storageWarning = "", readOnly = false;
 let focusTarget = "", statsSide = "home", drag = null, scoreSwipe = null, suppressClick = false, showOtherActions = false;
 let trainingGroup = "win", trainingPage = 0, libraryFromPicker = false;
@@ -955,6 +956,7 @@ function passingPage(m) {
     (zone?' <small>'+zone+'区</small>':"")+(quality?' <strong>'+labelMap[quality]+'</strong>':"")+'</span>').join("");
   const landing = displayed?.land?'<span class="pass-step landing-step">'+
     (displayed.landZone?"落 "+(displayed.landSide==="home"?"左":"右")+displayed.landZone+"区":"界外")+'</span>':"";
+  const order = displayed?ordered+landing:'<span class="pass-placeholder">依次点击球员和场地，确定触球人和位置</span>';
   const ratings = '<div class="passing-ratings" role="group" aria-label="一传效果">'+
     PASS.map(([code,label])=>'<button type="button" data-pass-rating="'+code+
       '" data-focus="pass-rating-'+code+'" aria-pressed="'+(reception?.reception===code)+'" '+
@@ -966,7 +968,7 @@ function passingPage(m) {
     button("finish-ball","<span>结束本球</span>","primary",(!writing||!active)&&!result)+'</div>';
   return '<div class="record-grid passing-layout"><div class="passing-side left">'+teamPanel(m,"home",p,writing,paginateBench)+ratings+'</div>'+
     '<section class="passing-center" aria-label="传球记录">'+passingMap(displayed,writing&&active&&!rally.land)+
-    '<div class="pass-order" aria-label="传球次序">'+ordered+landing+'</div></section>'+
+    '<div class="pass-order" aria-label="传球次序">'+order+'</div></section>'+
     '<div class="passing-side right">'+teamPanel(m,"away",p,writing,paginateBench)+actions+'</div></div>';
 }
 
@@ -2288,8 +2290,8 @@ document.addEventListener("click",e=>{
     case "training-menu": trainingMenu(); break;
     case "switch-view": {
       const url = new URL(location.href);
-      if (passingView) url.searchParams.delete("view");
-      else url.searchParams.set("view","passing");
+      if (passingView) url.searchParams.set("view","technical");
+      else url.searchParams.delete("view");
       location.assign(url);
       break;
     }
