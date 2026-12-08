@@ -302,7 +302,25 @@ dialog::backdrop {background:#1d2a3a65}
 .orientation-gate {display:none}
 @media (orientation:portrait) {
   .web-training > .orientation-gate {display:grid;place-items:center;min-height:100dvh;font-weight:650}
-  .web-training > :is(.top,main,.statusbar,dialog),.web-training > dialog::backdrop {display:none}
+  .web-training > :is(.top,main,.statusbar,dialog),.web-training .map-dialog[open],.web-training > dialog::backdrop {display:none}
+}
+
+@media (orientation:landscape) {
+  .web-training dialog.map-dialog {
+    --court-top: max(8px, env(safe-area-inset-top));
+    --court-bottom: max(8px, env(safe-area-inset-bottom));
+    position:fixed;inset:0;width:100%;max-width:none;height:100dvh;max-height:none;margin:0;
+    padding:var(--court-top) max(12px, env(safe-area-inset-right)) var(--court-bottom) max(12px, env(safe-area-inset-left));
+    border:0;border-radius:0;box-shadow:none;background:transparent;
+  }
+  .web-training dialog.map-dialog[open] {
+    grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr);gap:0;align-items:stretch;
+  }
+  .web-training .map-dialog > :is(h2,#court-player) {
+    position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;
+  }
+  .web-training .map-dialog .court-stage {place-items:center}
+  .web-training #court-map {width:min(100%,calc((100dvh - var(--court-top) - var(--court-bottom)) * 1.75))}
 }
 
 </style>
@@ -685,7 +703,7 @@ function courtMap(track,writing) {
     marks += marker(from,"hit-marker","击");
   }
   const instruction = writing?(track.hit?"，选择落点":"，选择击球点"):"";
-  return '<div id="court-map" role="img" aria-label="排球场俯视图'+instruction+'" data-write="'+writing+
+  return '<div id="court-map" role="img" aria-describedby="court-player" aria-label="排球场俯视图'+instruction+'" data-write="'+writing+
     '"><span class="map-field" aria-hidden="true"></span>'+
     '<span class="map-attack near" aria-hidden="true"></span><span class="map-attack far" aria-hidden="true"></span>'+
     '<span class="map-net" aria-hidden="true"></span>'+marks+'</div>';
